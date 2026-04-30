@@ -1,0 +1,155 @@
+<view class="page-shell diy-page">
+  <view id="diy-browser" class="browser card">
+    <view class="browser-header">
+      <view>
+        <view class="eyebrow">Step 1</view>
+        <view class="section-title">选择款式</view>
+        <view class="section-desc">
+          {{browseTab === 'case' ? '先挑一个手机壳作为搭配基础，点图片或文字可进入详情看细节。' : '再选择一款贴纸补充风格，已选搭配会在下方汇总。'}}
+        </view>
+      </view>
+    </view>
+
+    <view class="browse-tabs">
+      <view class="browse-tab {{browseTab === 'case' ? 'active' : ''}}" data-tab="case" bindtap="switchBrowseTab">
+        <view class="tab-title">选手机壳</view>
+        <view class="tab-sub">{{caseProduct ? caseProduct.name : '未选择'}}</view>
+      </view>
+      <view class="browse-tab {{browseTab === 'sticker' ? 'active' : ''}}" data-tab="sticker" bindtap="switchBrowseTab">
+        <view class="tab-title">选贴纸</view>
+        <view class="tab-sub">{{stickerProduct ? stickerProduct.name : '未选择'}}</view>
+      </view>
+    </view>
+
+    <scroll-view wx:if="{{browseTab === 'case' && caseSubcategories.length}}" class="sub-scroll" scroll-x enable-flex>
+      <view class="pill-row">
+        <view
+          class="pill {{activeCaseSubId === item.id ? 'active' : ''}}"
+          wx:for="{{caseSubcategories}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          bindtap="switchCaseSub"
+        >
+          {{item.name}}
+        </view>
+      </view>
+    </scroll-view>
+
+    <scroll-view wx:elif="{{browseTab === 'sticker' && stickerSubcategories.length}}" class="sub-scroll" scroll-x enable-flex>
+      <view class="pill-row">
+        <view
+          class="pill {{activeStickerSubId === item.id ? 'active' : ''}}"
+          wx:for="{{stickerSubcategories}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          bindtap="switchStickerSub"
+        >
+          {{item.name}}
+        </view>
+      </view>
+    </scroll-view>
+
+    <view wx:if="{{browseTab === 'case'}}" class="pick-grid">
+      <view class="pick-item {{selectedCaseId === item.id ? 'selected' : ''}}" wx:for="{{displayedCases}}" wx:key="id">
+        <product-card product="{{item}}" compact="{{true}}" bind:tapcard="openProductFromCard" />
+        <view class="pick-bottom">
+          <button class="pick-select {{selectedCaseId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="chooseCaseById">
+            {{selectedCaseId === item.id ? '已选这款手机壳' : '选这个'}}
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <view wx:elif="{{filteredStickers.length}}" class="pick-grid">
+      <view class="pick-item {{selectedStickerId === item.id ? 'selected' : ''}}" wx:for="{{displayedStickers}}" wx:key="id">
+        <product-card product="{{item}}" compact="{{true}}" bind:tapcard="openProductFromCard" />
+        <view class="pick-bottom">
+          <button class="pick-select {{selectedStickerId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="chooseStickerById">
+            {{selectedStickerId === item.id ? '已选这款贴纸' : '选这个'}}
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <view wx:else class="empty-box">
+      当前分类下还没有贴纸。
+    </view>
+  </view>
+
+  <view class="config card">
+    <view class="config-head">
+      <view>
+        <view class="eyebrow">Step 2</view>
+        <view class="section-title">咨询信息</view>
+        <view class="section-desc">确认搭配、型号和定制要求后，可加入选款清单统一生成咨询文案。</view>
+      </view>
+      <button class="ghost-button clear-button" bindtap="clearCombo">清空</button>
+    </view>
+
+    <view class="combo-summary">
+      <view class="combo-line">
+        <view class="combo-label">手机壳</view>
+        <view class="combo-name">{{caseProduct ? caseProduct.name : '未选择'}}</view>
+      </view>
+      <view class="combo-line">
+        <view class="combo-label">贴纸</view>
+        <view class="combo-name">{{stickerProduct ? stickerProduct.name : '未选择'}}</view>
+      </view>
+      <view class="price-summary {{caseProduct && stickerProduct ? 'ready' : ''}}">
+        <view>
+          <view class="price-label">当前搭配参考价</view>
+          <view class="price-note">最终款式细节和参考价格以微信咨询确认为准</view>
+        </view>
+        <view class="price-value">{{comboPriceText}}</view>
+      </view>
+    </view>
+
+    <view class="selection-card">
+      <view class="block-title">选择手机型号</view>
+      <view class="helper-text">常用型号直接点选；没有的话展开“其他型号”输入。</view>
+      <view class="model-grid">
+        <view
+          class="model-chip {{selectedModel === item ? 'active' : ''}}"
+          wx:for="{{modelOptions}}"
+          wx:key="*this"
+          data-model="{{item}}"
+          bindtap="selectModel"
+        >
+          {{item}}
+        </view>
+        <view class="model-chip custom-trigger {{customModelExpanded || customModelInput ? 'active' : ''}}" bindtap="toggleCustomModel">
+          其他型号
+        </view>
+      </view>
+      <view wx:if="{{customModelExpanded}}" class="custom-model-box">
+        <view class="field-label">自定义型号</view>
+        <input
+          class="text-input"
+          placeholder="例如：iPhone 13 / 华为 P60 / 小米 14"
+          value="{{customModelInput}}"
+          bindinput="inputCustomModel"
+        />
+        <view class="helper-text">输入后会自动作为当前选择的手机型号。</view>
+      </view>
+    </view>
+
+    <view class="selection-card">
+      <view class="block-title">留言定制要求</view>
+      <view class="helper-text">例如贴纸想偏右上角一点、整体清爽、不想太复杂。</view>
+      <textarea
+        class="textarea-input"
+        maxlength="200"
+        placeholder="写下你想要的风格、颜色、位置或其他备注"
+        value="{{note}}"
+        bindinput="inputNote"
+      />
+    </view>
+
+    <view class="cta-row">
+      <button class="ghost-button" bindtap="goCart">去选款清单</button>
+      <button class="primary-button" bindtap="addComboToCart">加入选款清单</button>
+    </view>
+  </view>
+
+  <floating-contact />
+</view>

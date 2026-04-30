@@ -1,0 +1,9 @@
+{
+  "desc": "chuqi diy sitemap",
+  "rules": [
+    {
+      "action": "allow",
+      "page": "*"
+    }
+  ]
+}

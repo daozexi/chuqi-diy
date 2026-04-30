@@ -1,0 +1,128 @@
+.profile-card {
+  padding: 34rpx;
+  background:
+    radial-gradient(circle at top right, rgba(255, 217, 198, 0.72), transparent 28%),
+    linear-gradient(150deg, #fff8f2, #ffffff 58%, #f4f8ff);
+}
+
+.profile-title {
+  font-size: 42rpx;
+  font-weight: 900;
+  color: #202b3c;
+}
+
+.profile-desc {
+  margin-top: 16rpx;
+  color: #6c7687;
+  line-height: 1.75;
+}
+
+.wechat-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 30rpx;
+  padding: 24rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 0 0 2rpx rgba(232, 236, 244, 0.86);
+}
+
+.wechat-label {
+  color: #8c95a3;
+  font-size: 22rpx;
+}
+
+.wechat-value {
+  margin-top: 10rpx;
+  font-size: 34rpx;
+  font-weight: 900;
+  color: #223045;
+}
+
+.copy-btn {
+  min-width: 180rpx;
+  padding: 0 26rpx;
+}
+
+.quick-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+
+.quick-card {
+  padding: 30rpx 28rpx;
+  text-align: center;
+}
+
+.quick-num {
+  font-size: 54rpx;
+  font-weight: 900;
+  color: #f06454;
+}
+
+.quick-label {
+  margin-top: 10rpx;
+  color: #6f7888;
+  font-size: 24rpx;
+}
+
+.manage {
+  margin-top: 24rpx;
+  padding: 32rpx;
+}
+
+.manage-btn {
+  width: 100%;
+  margin-top: 24rpx;
+}
+
+.section {
+  margin-top: 38rpx;
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.clear-link {
+  flex-shrink: 0;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  background: #fff2eb;
+  color: #f06454;
+  font-size: 24rpx;
+  font-weight: 800;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22rpx;
+  margin-top: 22rpx;
+}
+
+.managed-product {
+  overflow: hidden;
+  border-radius: 32rpx;
+  background: #ffffff;
+  box-shadow: 0 16rpx 40rpx rgba(36, 48, 66, 0.07);
+}
+
+.remove-button {
+  width: calc(100% - 40rpx);
+  min-height: 74rpx;
+  margin: 0 20rpx 20rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #fff2eb, #fff7f2);
+  color: #f06454;
+  font-size: 24rpx;
+  font-weight: 800;
+  border: none;
+}
