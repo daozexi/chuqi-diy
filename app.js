@@ -19,7 +19,6 @@ App({
 
   async bootstrap() {
     try {
-      await cloudStore.ensureCloudSeedData();
       await this.syncContact();
     } catch (error) {
       console.warn('cloud bootstrap failed', error);

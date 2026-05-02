@@ -269,22 +269,8 @@
         <view class="section-title">图片存储配置</view>
         <view class="section-desc">{{imageStatusText}}，{{imageCapabilityText}}。</view>
         <view class="form-group">
-          <view class="field-label">存储模式</view>
-          <view class="chip-row">
-            <view
-              class="chip {{imageSettings.provider === item.value ? 'active' : ''}}"
-              wx:for="{{imageProviderOptions}}"
-              wx:key="value"
-              data-value="{{item.value}}"
-              bindtap="selectImageProvider"
-            >
-              {{item.label}}
-            </view>
-          </view>
-        </view>
-        <view class="form-group">
           <view class="field-label">云环境 ID</view>
-          <input class="text-input" placeholder="例如：prod-1gxxxxxx" value="{{imageSettings.cloudEnvId}}" data-field="cloudEnvId" bindinput="inputImageSetting" />
+          <view class="picker-box">{{imageSettings.cloudEnvId}}</view>
         </view>
         <view class="form-group">
           <view class="field-label">云存储根目录</view>

@@ -303,7 +303,6 @@ async function getCategories(options) {
   }
 
   try {
-    await ensureCloudSeedData();
     const list = (await fetchCollection(COLLECTIONS.categories, 'sort')).map(normalizeCategory);
     writeCache(CACHE_KEYS.categories, list);
     return list;
@@ -331,7 +330,6 @@ async function getProducts(options) {
   }
 
   try {
-    await ensureCloudSeedData();
     const list = normalizeProductList(await fetchCollection(COLLECTIONS.products, 'sort'));
     writeCache(CACHE_KEYS.products, list);
     return list;
@@ -375,7 +373,6 @@ async function getShowcases(options) {
   }
 
   try {
-    await ensureCloudSeedData();
     const list = (await fetchCollection(COLLECTIONS.showcases)).map(normalizeShowcase);
     writeCache(CACHE_KEYS.showcases, list);
     return list;
@@ -390,7 +387,6 @@ async function getShowcases(options) {
 
 async function getAppConfig() {
   try {
-    await ensureCloudSeedData();
     const db = cloud.getDB();
     const res = await db.collection(COLLECTIONS.appConfig).where({
       key: DEFAULT_APP_CONFIG.key
@@ -405,7 +401,6 @@ async function getAppConfig() {
 }
 
 async function saveAppConfig(patch) {
-  await ensureCloudSeedData();
   const db = cloud.getDB();
   const current = await getAppConfig();
   const payload = normalizeAppConfig({
@@ -444,7 +439,6 @@ async function saveContact(contactWechat) {
 }
 
 async function syncCollection(collectionName, items, normalizer, cacheKey) {
-  await ensureCloudSeedData();
   const db = cloud.getDB();
   const existingDocs = await fetchCollection(collectionName);
   const existingMap = {};

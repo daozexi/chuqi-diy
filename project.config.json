@@ -1,7 +1,12 @@
 {
   "description": "Chuqi DIY WeChat Mini Program",
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      {
+        "type": "suffix",
+        "value": ".md"
+      }
+    ],
     "include": []
   },
   "setting": {

@@ -4,11 +4,6 @@ const cloudStore = require('../../utils/cloud-store');
 const imageManager = require('../../utils/image-manager');
 
 const TAG_OPTIONS = ['新品', '热门', '爆款'];
-const IMAGE_PROVIDER_OPTIONS = [
-  { value: 'auto', label: '自动' },
-  { value: 'cloud', label: '云存储优先' },
-  { value: 'local', label: '仅本地' }
-];
 const EMPTY_SUBCATEGORY_LABEL = '不选择';
 
 function getEmptyCategoryForm() {
@@ -104,6 +99,14 @@ function normalizeAssetForView(asset) {
   };
 }
 
+function isCloudUrl(url) {
+  return String(url || '').indexOf('cloud://') === 0;
+}
+
+function hasOnlyCloudImages(urls) {
+  return (urls || []).every((url) => !url || isCloudUrl(url));
+}
+
 Page({
   data: {
     activeTab: 'products',
@@ -119,7 +122,6 @@ Page({
     recentAssets: [],
     contactWechat: '',
     tagOptions: getTagOptions([]),
-    imageProviderOptions: IMAGE_PROVIDER_OPTIONS,
     categoryParentRange: ['顶级分类'],
     productCategoryRange: [],
     productSubcategoryRange: [],
@@ -283,12 +285,12 @@ Page({
         contactWechat,
         tagOptions: getTagOptions(normalizedProductForm.tags),
         imageSettings: providerState,
-        imageStatusText: providerState.activeProvider === 'cloud'
+        imageStatusText: providerState.cloudReady
           ? '当前上传会进入云存储'
-          : '当前上传会保存在本地',
+          : '云存储暂不可用',
         imageCapabilityText: providerState.cloudReady
-          ? '已检测到可用云环境，可用于正式素材管理'
-          : '还未配置云环境 ID，当前会自动回退到本地保存',
+          ? '已固定使用正式云环境 cloud1-d8gtmb04v46335d17'
+          : '请确认云开发环境和云存储权限已开通',
         categoryParentRange,
         productCategoryRange,
         productSubcategoryRange,
@@ -384,6 +386,14 @@ Page({
     if (!form.name.trim()) {
       wx.showToast({
         title: '请填写分类名称',
+        icon: 'none'
+      });
+      return;
+    }
+
+    if ((form.coverImage && !isCloudUrl(form.coverImage)) || !hasOnlyCloudImages(form.galleryImages)) {
+      wx.showToast({
+        title: '请重新上传云存储图片',
         icon: 'none'
       });
       return;
@@ -902,6 +912,14 @@ Page({
       return;
     }
 
+    if (!hasOnlyCloudImages(form.imageList)) {
+      wx.showToast({
+        title: '请重新上传云存储图片',
+        icon: 'none'
+      });
+      return;
+    }
+
     try {
       const showcases = await cloudStore.getShowcases();
       const payload = {
@@ -984,12 +1002,6 @@ Page({
     }
   },
 
-  selectImageProvider(event) {
-    this.setData({
-      'imageSettings.provider': event.currentTarget.dataset.value
-    });
-  },
-
   inputImageSetting(event) {
     const field = event.currentTarget.dataset.field;
     this.setData({
@@ -999,8 +1011,6 @@ Page({
 
   saveImageSettings() {
     imageManager.saveSettings({
-      provider: this.data.imageSettings.provider,
-      cloudEnvId: this.data.imageSettings.cloudEnvId.trim(),
       cloudRoot: this.data.imageSettings.cloudRoot.trim() || 'chuqi-diy'
     });
     this.loadData();

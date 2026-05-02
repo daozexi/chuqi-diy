@@ -8,10 +8,11 @@ const STORAGE_KEYS = {
 };
 
 const COLLECTION_NAME = 'assets';
+const PRODUCTION_CLOUD_ENV_ID = 'cloud1-d8gtmb04v46335d17';
 
 const DEFAULT_SETTINGS = {
-  provider: 'auto',
-  cloudEnvId: '',
+  provider: 'cloud',
+  cloudEnvId: PRODUCTION_CLOUD_ENV_ID,
   cloudRoot: 'chuqi-diy'
 };
 
@@ -44,7 +45,9 @@ function getSettings() {
   ensureSeedData();
   return {
     ...DEFAULT_SETTINGS,
-    ...read(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
+    ...read(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
+    provider: 'cloud',
+    cloudEnvId: PRODUCTION_CLOUD_ENV_ID
   };
 }
 
@@ -52,7 +55,9 @@ function saveSettings(settings) {
   ensureSeedData();
   write(STORAGE_KEYS.settings, {
     ...DEFAULT_SETTINGS,
-    ...settings
+    ...settings,
+    provider: 'cloud',
+    cloudEnvId: PRODUCTION_CLOUD_ENV_ID
   });
   cloud.initCloud();
   return getSettings();
@@ -65,22 +70,15 @@ function supportsCloud() {
 function getProviderState() {
   const settings = getSettings();
   const cloudAvailable = supportsCloud();
-  const cloudConfigured = !!(settings.cloudEnvId || (wx.cloud && wx.cloud.DYNAMIC_CURRENT_ENV));
+  const cloudConfigured = !!settings.cloudEnvId;
   const cloudReady = cloudAvailable && cloudConfigured;
-  let activeProvider = 'local';
-
-  if (settings.provider === 'cloud' && cloudReady) {
-    activeProvider = 'cloud';
-  } else if (settings.provider === 'auto' && cloudReady) {
-    activeProvider = 'cloud';
-  }
 
   return {
     ...settings,
     cloudAvailable,
     cloudConfigured,
     cloudReady,
-    activeProvider
+    activeProvider: cloudReady ? 'cloud' : ''
   };
 }
 
@@ -117,16 +115,6 @@ function chooseMediaFiles(count) {
       sourceType: ['album', 'camera'],
       success: (res) => resolve(res.tempFiles || []),
       fail: reject
-    });
-  });
-}
-
-function saveLocalFile(tempFilePath) {
-  return new Promise((resolve) => {
-    wx.saveFile({
-      tempFilePath,
-      success: (res) => resolve(res.savedFilePath),
-      fail: () => resolve(tempFilePath)
     });
   });
 }
@@ -265,32 +253,22 @@ async function removeAssetRecord(assetId) {
 
 async function persistTempFile(tempFile, folder) {
   const providerState = getProviderState();
+  if (!providerState.cloudReady) {
+    throw new Error('云存储不可用，请检查云环境配置');
+  }
+
   const extension = getFileExtension(tempFile.tempFilePath);
   const fileName = store.makeId(folder.replace(/\//g, '-')) + '.' + extension;
-  let provider = 'local';
-  let url = '';
-  let fileID = '';
-  let localPath = '';
-
-  if (providerState.activeProvider === 'cloud') {
-    cloud.initCloud();
-    const cloudPath = [providerState.cloudRoot, folder, fileName].filter(Boolean).join('/');
-    const uploadResult = await uploadCloudFile(cloudPath, tempFile.tempFilePath);
-    provider = 'cloud';
-    fileID = uploadResult.fileID;
-    url = uploadResult.fileID;
-  } else {
-    localPath = await saveLocalFile(tempFile.tempFilePath);
-    provider = 'local';
-    url = localPath;
-  }
+  cloud.initCloud();
+  const cloudPath = [providerState.cloudRoot, folder, fileName].filter(Boolean).join('/');
+  const uploadResult = await uploadCloudFile(cloudPath, tempFile.tempFilePath);
 
   const asset = normalizeAsset({
     id: store.makeId('asset'),
-    provider,
-    url,
-    fileID,
-    localPath,
+    provider: 'cloud',
+    url: uploadResult.fileID,
+    fileID: uploadResult.fileID,
+    localPath: '',
     folder,
     size: tempFile.size || 0,
     width: tempFile.width || 0,

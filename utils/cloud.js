@@ -1,4 +1,5 @@
 let initializedEnv = null;
+const PRODUCTION_CLOUD_ENV_ID = 'cloud1-d8gtmb04v46335d17';
 
 function supportsCloud() {
   return !!(wx.cloud && typeof wx.cloud.init === 'function');
@@ -6,7 +7,7 @@ function supportsCloud() {
 
 function resolveEnv() {
   const settings = wx.getStorageSync('chuqi.imageSettings') || {};
-  return settings.cloudEnvId || wx.cloud.DYNAMIC_CURRENT_ENV;
+  return settings.cloudEnvId || PRODUCTION_CLOUD_ENV_ID || wx.cloud.DYNAMIC_CURRENT_ENV;
 }
 
 function initCloud() {
