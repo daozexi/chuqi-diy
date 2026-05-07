@@ -235,7 +235,7 @@ Page({
     });
   },
 
-  copyOrderText() {
+  async copyOrderText() {
     if (!this.data.selectedIds.length) {
       wx.showToast({
         title: '请先勾选商品',
@@ -245,7 +245,13 @@ Page({
     }
 
     const selectedItems = store.getCart().filter((item) => this.data.selectedIds.includes(item.id));
-    const text = store.buildOrderText(selectedItems, this.productsMap || {});
+    let contactWechat = '';
+    try {
+      contactWechat = await cloudStore.getContact();
+    } catch (error) {
+      contactWechat = '';
+    }
+    const text = store.buildOrderText(selectedItems, this.productsMap || {}, contactWechat);
     wx.setClipboardData({
       data: text,
       success: () => {

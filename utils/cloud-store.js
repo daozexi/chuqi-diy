@@ -247,7 +247,27 @@ async function ensureDefaultCollection(collectionName, list, normalizer) {
 async function ensureAppConfig() {
   const db = cloud.getDB();
   if (!db) {
-    throw new Error('云数据库不可用');
+    throw new Error('cloud database unavailable');
+  }
+
+  const docId = DEFAULT_APP_CONFIG.key;
+  const payload = normalizeAppConfig({
+    ...DEFAULT_APP_CONFIG,
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  });
+
+  try {
+    const docRes = await db.collection(COLLECTIONS.appConfig).doc(docId).get();
+    const config = normalizeAppConfig(docRes.data || payload);
+    writeCache(CACHE_KEYS.appConfig, config);
+    return config;
+  } catch (error) {
+    const message = String((error && error.message) || error || '').toLowerCase();
+    const isMissingDoc = message.includes('not found') || message.includes('cannot find');
+    if (!isMissingDoc) {
+      throw error;
+    }
   }
 
   const res = await db.collection(COLLECTIONS.appConfig).where({
@@ -256,17 +276,14 @@ async function ensureAppConfig() {
 
   if (res.data && res.data.length) {
     const config = normalizeAppConfig(res.data[0]);
+    await db.collection(COLLECTIONS.appConfig).doc(docId).set({
+      data: config
+    });
     writeCache(CACHE_KEYS.appConfig, config);
     return config;
   }
 
-  const payload = normalizeAppConfig({
-    ...DEFAULT_APP_CONFIG,
-    createdAt: Date.now(),
-    updatedAt: Date.now()
-  });
-
-  await db.collection(COLLECTIONS.appConfig).add({
+  await db.collection(COLLECTIONS.appConfig).doc(docId).set({
     data: payload
   });
   writeCache(CACHE_KEYS.appConfig, payload);
@@ -388,10 +405,28 @@ async function getShowcases(options) {
 async function getAppConfig() {
   try {
     const db = cloud.getDB();
-    const res = await db.collection(COLLECTIONS.appConfig).where({
-      key: DEFAULT_APP_CONFIG.key
-    }).limit(1).get();
-    const config = normalizeAppConfig((res.data && res.data[0]) || DEFAULT_APP_CONFIG);
+    const docId = DEFAULT_APP_CONFIG.key;
+    let config;
+
+    try {
+      const docRes = await db.collection(COLLECTIONS.appConfig).doc(docId).get();
+      config = normalizeAppConfig(docRes.data || DEFAULT_APP_CONFIG);
+    } catch (docError) {
+      const message = String((docError && docError.message) || docError || '').toLowerCase();
+      const isMissingDoc = message.includes('not found') || message.includes('cannot find');
+      if (!isMissingDoc) {
+        throw docError;
+      }
+
+      const res = await db.collection(COLLECTIONS.appConfig).where({
+        key: DEFAULT_APP_CONFIG.key
+      }).limit(1).get();
+      config = normalizeAppConfig((res.data && res.data[0]) || DEFAULT_APP_CONFIG);
+      await db.collection(COLLECTIONS.appConfig).doc(docId).set({
+        data: config
+      });
+    }
+
     writeCache(CACHE_KEYS.appConfig, config);
     return config;
   } catch (error) {
@@ -410,19 +445,9 @@ async function saveAppConfig(patch) {
     createdAt: current.createdAt || Date.now()
   });
 
-  const res = await db.collection(COLLECTIONS.appConfig).where({
-    key: DEFAULT_APP_CONFIG.key
-  }).limit(1).get();
-
-  if (res.data && res.data.length) {
-    await db.collection(COLLECTIONS.appConfig).doc(res.data[0]._id).set({
-      data: payload
-    });
-  } else {
-    await db.collection(COLLECTIONS.appConfig).add({
-      data: payload
-    });
-  }
+  await db.collection(COLLECTIONS.appConfig).doc(DEFAULT_APP_CONFIG.key).set({
+    data: payload
+  });
 
   writeCache(CACHE_KEYS.appConfig, payload);
   return payload;

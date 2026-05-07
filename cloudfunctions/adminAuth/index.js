@@ -10,11 +10,17 @@ exports.main = async () => {
   const wxContext = cloud.getWXContext();
   const openid = wxContext.OPENID;
 
-  const configRes = await db.collection('app_config').where({
-    key: 'default'
-  }).limit(1).get();
+  let config = {};
 
-  const config = (configRes.data && configRes.data[0]) || {};
+  try {
+    const docRes = await db.collection('app_config').doc('default').get();
+    config = docRes.data || {};
+  } catch (docError) {
+    const configRes = await db.collection('app_config').where({
+      key: 'default'
+    }).limit(1).get();
+    config = (configRes.data && configRes.data[0]) || {};
+  }
   const adminOpenids = Array.isArray(config.adminOpenids) ? config.adminOpenids : [];
   const isAdmin = adminOpenids.includes(openid);
 

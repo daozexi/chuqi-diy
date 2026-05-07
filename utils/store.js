@@ -481,8 +481,9 @@ function saveContact(wechat) {
   write(STORAGE_KEYS.contact, wechat);
 }
 
-function buildOrderText(cartItems, productsMapOverride) {
+function buildOrderText(cartItems, productsMapOverride, contactWechatOverride) {
   const productsMap = productsMapOverride || getProductsMap();
+  const contactWechat = contactWechatOverride || getContact();
   const lines = [
     '你好，想咨询以下选款清单：',
     ''
@@ -510,7 +511,7 @@ function buildOrderText(cartItems, productsMapOverride) {
   });
 
   lines.push('请通过微信与我确认款式细节和参考价格。');
-  lines.push('联系微信：' + getContact());
+  lines.push('联系微信：' + contactWechat);
   return lines.join('\n');
 }
 
