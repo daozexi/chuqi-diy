@@ -9,18 +9,18 @@
     "pages/admin/index"
   ],
   "window": {
-    "navigationBarTitleText": "\u521d\u4e03\u5b9a\u5236 diy",
-    "navigationBarBackgroundColor": "#fff8f2",
+    "navigationBarTitleText": "RR-diy",
+    "navigationBarBackgroundColor": "#f1f4ff",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#fff8f2",
+    "backgroundColor": "#f1f4ff",
     "backgroundTextStyle": "light"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
   "lazyCodeLoading": "requiredComponents",
   "tabBar": {
-    "color": "#8d919c",
-    "selectedColor": "#f06454",
+    "color": "#7b7fa0",
+    "selectedColor": "#d978b1",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [

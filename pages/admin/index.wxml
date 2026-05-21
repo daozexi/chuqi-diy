@@ -7,6 +7,15 @@
     <view class="empty-box card">
       当前微信号没有后台管理权限。
     </view>
+    <view class="form-card card">
+      <view class="section-title">当前 openid</view>
+      <view class="section-desc">把这个 openid 发给管理员，管理员添加到 app_config 的 adminOpenids 后，就可以获得后台权限。</view>
+      <view class="form-group">
+        <view class="field-label">当前微信 openid</view>
+        <view class="picker-box">{{currentOpenid || '暂未获取到'}}</view>
+      </view>
+      <button class="soft-button full-button" bindtap="copyCurrentOpenid">复制当前 openid</button>
+    </view>
   </block>
 
   <block wx:else>

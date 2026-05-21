@@ -18,7 +18,7 @@ Page({
 
   onShareAppMessage() {
     return {
-      title: '初七定制 diy | 收藏和浏览记录',
+      title: 'RR-diy | 收藏和浏览记录',
       path: '/pages/profile/index'
     };
   },

@@ -47,7 +47,7 @@ Page({
     const caseProduct = this.data.caseProduct || {};
     const stickerProduct = this.data.stickerProduct || {};
     return {
-      title: '我在初七定制 diy 选了一个搭配：' + (caseProduct.name || '') + ' + ' + (stickerProduct.name || ''),
+      title: '我在 RR-diy 选了一个搭配：' + (caseProduct.name || '') + ' + ' + (stickerProduct.name || ''),
       path: '/pages/diy/index'
     };
   },

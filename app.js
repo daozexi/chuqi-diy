@@ -5,7 +5,7 @@ const imageManager = require('./utils/image-manager');
 
 App({
   globalData: {
-    brandName: '初七定制 diy',
+    brandName: 'RR-diy',
     contactWechat: '',
     adminAuthorized: false
   },

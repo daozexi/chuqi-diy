@@ -22,8 +22,8 @@
   flex-shrink: 0;
   padding: 12rpx 18rpx;
   border-radius: 999rpx;
-  color: #f06454;
-  background: #fff2eb;
+  color: #d978b1;
+  background: #f6f2ff;
   font-size: 24rpx;
   font-weight: 800;
 }

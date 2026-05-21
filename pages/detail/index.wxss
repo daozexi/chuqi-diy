@@ -7,7 +7,7 @@
   overflow: hidden;
   height: 500rpx;
   border-radius: 38rpx;
-  background: linear-gradient(135deg, #fff2eb, #eef8ff);
+  background: linear-gradient(135deg, #f6f2ff, #eef3ff);
 }
 
 .detail-cover::after {
@@ -93,14 +93,14 @@
 }
 
 .cover-panel-title {
-  color: #202b3c;
+  color: #24234a;
   font-size: 30rpx;
   font-weight: 800;
 }
 
 .cover-panel-desc {
   margin-top: 8rpx;
-  color: #69778b;
+  color: #70749a;
   font-size: 22rpx;
   line-height: 1.45;
 }
@@ -120,7 +120,7 @@
   width: 132rpx;
   height: 132rpx;
   border-radius: 28rpx;
-  box-shadow: 0 10rpx 22rpx rgba(43, 57, 78, 0.08);
+  box-shadow: 0 10rpx 22rpx rgba(53, 48, 108, 0.1);
 }
 
 .detail-card {
@@ -141,7 +141,7 @@
 }
 
 .detail-subline {
-  color: #f06454;
+  color: #d978b1;
   font-size: 24rpx;
   font-weight: 800;
 }
@@ -150,7 +150,7 @@
   margin-top: 10rpx;
   font-size: 42rpx;
   font-weight: 900;
-  color: #202b3c;
+  color: #24234a;
   line-height: 1.25;
 }
 
@@ -162,15 +162,15 @@
   min-height: 64rpx;
   padding: 0 20rpx;
   border-radius: 999rpx;
-  background: #fff3ed;
-  color: #f06454;
+  background: #f6f2ff;
+  color: #d978b1;
   font-size: 24rpx;
   font-weight: 800;
   box-sizing: border-box;
 }
 
 .favorite-trigger.active {
-  background: linear-gradient(135deg, #ff9b7d, #ff6d7f);
+  background: linear-gradient(135deg, #9a92dc, #d978b1);
   color: #ffffff;
 }
 
@@ -178,11 +178,11 @@
   margin-top: 24rpx;
   padding: 22rpx 24rpx;
   border-radius: 26rpx;
-  background: linear-gradient(135deg, #fff4ed, #fff9f5);
+  background: linear-gradient(135deg, #f6f2ff, #fdfcff);
 }
 
 .detail-price {
-  color: #f06454;
+  color: #d978b1;
   font-size: 34rpx;
   font-weight: 900;
 }
@@ -205,14 +205,14 @@
   margin-top: 26rpx;
   padding: 24rpx;
   border-radius: 28rpx;
-  background: #fbfcff;
+  background: #fdfcff;
   box-shadow: inset 0 0 0 2rpx rgba(229, 234, 242, 0.78);
 }
 
 .block-title {
   font-size: 29rpx;
   font-weight: 800;
-  color: #28364b;
+  color: #302f62;
 }
 
 .model-grid {
@@ -230,7 +230,7 @@
   padding: 0 24rpx;
   border-radius: 999rpx;
   background: #ffffff;
-  color: #607086;
+  color: #696d96;
   font-size: 24rpx;
   font-weight: 700;
   box-shadow: inset 0 0 0 2rpx rgba(221, 227, 237, 0.9);
@@ -238,9 +238,9 @@
 }
 
 .model-chip.active {
-  background: linear-gradient(135deg, #fff2eb, #fff7f2);
-  color: #f06454;
-  box-shadow: inset 0 0 0 2rpx rgba(255, 126, 107, 0.24);
+  background: linear-gradient(135deg, #f6f2ff, #faf7ff);
+  color: #d978b1;
+  box-shadow: inset 0 0 0 2rpx rgba(154, 146, 220, 0.24);
 }
 
 .custom-trigger {

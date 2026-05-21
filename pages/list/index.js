@@ -42,7 +42,7 @@ Page({
 
   onShareAppMessage() {
     return {
-      title: '初七定制 diy | 逛逛精选手机壳和贴纸',
+      title: 'RR-diy | 逛逛精选手机壳和贴纸',
       path: '/pages/list/index?categoryId=' + this.data.activeCategoryId
     };
   },

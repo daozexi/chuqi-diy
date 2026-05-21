@@ -30,7 +30,7 @@ Page({
   onShareAppMessage() {
     const product = this.data.product || {};
     return {
-      title: '初七定制 diy | ' + (product.name || '商品详情'),
+      title: 'RR-diy | ' + (product.name || '商品详情'),
       path: '/pages/detail/index?id=' + this.productId
     };
   },

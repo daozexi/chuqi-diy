@@ -1,14 +1,15 @@
 .profile-card {
   padding: 34rpx;
   background:
-    radial-gradient(circle at top right, rgba(255, 217, 198, 0.72), transparent 28%),
-    linear-gradient(150deg, #fff8f2, #ffffff 58%, #f4f8ff);
+    radial-gradient(circle at top right, rgba(207, 214, 255, 0.56), transparent 28%),
+    radial-gradient(circle at 10% 92%, rgba(215, 243, 232, 0.24), transparent 34%),
+    linear-gradient(150deg, #f1f4ff, #ffffff 58%, #f1f4ff);
 }
 
 .profile-title {
   font-size: 42rpx;
   font-weight: 900;
-  color: #202b3c;
+  color: #24234a;
 }
 
 .profile-desc {
@@ -38,7 +39,7 @@
   margin-top: 10rpx;
   font-size: 34rpx;
   font-weight: 900;
-  color: #223045;
+  color: #25244a;
 }
 
 .copy-btn {
@@ -61,7 +62,7 @@
 .quick-num {
   font-size: 54rpx;
   font-weight: 900;
-  color: #f06454;
+  color: #d978b1;
 }
 
 .quick-label {
@@ -95,8 +96,8 @@
   flex-shrink: 0;
   padding: 12rpx 20rpx;
   border-radius: 999rpx;
-  background: #fff2eb;
-  color: #f06454;
+  background: #f6f2ff;
+  color: #d978b1;
   font-size: 24rpx;
   font-weight: 800;
 }
@@ -112,7 +113,7 @@
   overflow: hidden;
   border-radius: 32rpx;
   background: #ffffff;
-  box-shadow: 0 16rpx 40rpx rgba(36, 48, 66, 0.07);
+  box-shadow: 0 16rpx 40rpx rgba(53, 48, 108, 0.1);
 }
 
 .remove-button {
@@ -120,8 +121,8 @@
   min-height: 74rpx;
   margin: 0 20rpx 20rpx;
   border-radius: 999rpx;
-  background: linear-gradient(135deg, #fff2eb, #fff7f2);
-  color: #f06454;
+  background: linear-gradient(135deg, #f6f2ff, #faf7ff);
+  color: #d978b1;
   font-size: 24rpx;
   font-weight: 800;
   border: none;

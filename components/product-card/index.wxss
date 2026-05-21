@@ -2,8 +2,8 @@
   overflow: hidden;
   background: rgba(255, 255, 255, 0.96);
   border-radius: 32rpx;
-  border: 2rpx solid rgba(255, 255, 255, 0.76);
-  box-shadow: 0 18rpx 44rpx rgba(36, 48, 66, 0.09);
+  border: 2rpx solid rgba(226, 229, 255, 0.76);
+  box-shadow: 0 18rpx 44rpx rgba(53, 48, 108, 0.1);
 }
 
 .product-card.compact .cover {
@@ -14,7 +14,7 @@
   position: relative;
   height: 280rpx;
   overflow: hidden;
-  background: linear-gradient(135deg, #fff2eb, #eef8ff);
+  background: linear-gradient(135deg, #f6f2ff, #eef3ff);
 }
 
 .cover::after {
@@ -81,7 +81,7 @@
   padding: 8rpx 18rpx;
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.9);
-  color: #344054;
+  color: #38345f;
   font-size: 22rpx;
   font-weight: 700;
 }
@@ -101,9 +101,9 @@
   border-radius: 999rpx;
   font-size: 20rpx;
   font-weight: 700;
-  color: #f06454;
+  color: #d978b1;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 8rpx 18rpx rgba(43, 57, 78, 0.08);
+  box-shadow: 0 8rpx 18rpx rgba(53, 48, 108, 0.1);
 }
 
 .product-content {
@@ -115,7 +115,7 @@
 .product-name {
   font-size: 30rpx;
   font-weight: 800;
-  color: #223045;
+  color: #25244a;
   line-height: 1.42;
   min-height: 84rpx;
   display: -webkit-box;
@@ -128,7 +128,7 @@
   margin-top: 12rpx;
   min-height: 72rpx;
   font-size: 24rpx;
-  color: #788396;
+  color: #777b9c;
   line-height: 1.58;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -138,7 +138,7 @@
 
 .product-price {
   margin-top: 18rpx;
-  color: #f06454;
+  color: #d978b1;
   font-size: 24rpx;
   font-weight: 800;
 }

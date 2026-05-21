@@ -21,7 +21,7 @@ Page({
 
   onShareAppMessage() {
     return {
-      title: '初七定制 diy | 手机壳和贴纸自由搭配',
+      title: 'RR-diy | 手机壳和贴纸自由搭配',
       path: '/pages/home/index'
     };
   },
