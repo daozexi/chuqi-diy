@@ -1,98 +1,26 @@
-<view class="page-shell home-page">
-  <view class="hero card">
-    <view class="hero-label">手机壳 · 贴纸 · 定制</view>
-    <view class="hero-title">RR-diy</view>
-    <view class="hero-desc">
-      选手机壳，挑贴纸，复制清单发微信沟通。
-    </view>
-    <view class="hero-buttons">
-      <button class="primary-button hero-button" bindtap="goDIY">开始搭配</button>
-      <button class="ghost-button hero-button" data-id="case" bindtap="goCategory">看手机壳</button>
-    </view>
+<view class="page-shell gallery-page">
+  <view class="gallery-head card">
+    <view class="page-title">手机壳</view>
+    <view class="page-count">{{images.length}} 张图片</view>
   </view>
 
-  <view class="notice-card">
-    <view class="notice-item">微信咨询确认</view>
-    <view class="notice-dot"></view>
-    <view class="notice-item">仅展示选款</view>
-    <view class="notice-dot"></view>
-    <view class="notice-item">复制清单咨询</view>
-  </view>
+  <view wx:if="{{isLoading}}" class="empty-box card">图片加载中...</view>
+  <view wx:elif="{{loadError}}" class="empty-box card">{{loadError}}</view>
 
-  <view
-    wx:if="{{isLoading && !categories.length && !hotProducts.length && !showcases.length}}"
-    class="status-card card"
-  >内容加载中...</view>
-  <view wx:elif="{{loadError}}" class="status-card card">{{loadError}}</view>
-
-  <view class="section">
-    <view class="section-title">选款入口</view>
-    <view class="category-list" wx:if="{{categories.length}}">
-      <view
-        class="category-card card"
-        wx:for="{{categories}}"
-        wx:key="id"
+  <view wx:elif="{{images.length}}" class="image-list">
+    <view class="image-card card" wx:for="{{images}}" wx:key="id">
+      <image
+        class="gallery-image"
+        src="{{item.imageSrc}}"
+        mode="widthFix"
+        lazy-load="{{true}}"
         data-id="{{item.id}}"
-        bindtap="goCategory"
-      >
-        <view class="category-badge">{{item.name}}</view>
-        <view class="category-text" wx:if="{{item.description}}">{{item.description}}</view>
-        <view class="subcategory-row" wx:if="{{item.subcategories && item.subcategories.length}}">
-          <view
-            class="subcategory-chip"
-            wx:for="{{item.subcategories}}"
-            wx:for-item="sub"
-            wx:key="id"
-            data-category-id="{{item.id}}"
-            data-id="{{sub.id}}"
-            catchtap="goSubcategory"
-          >
-            {{sub.name}}
-          </view>
-        </view>
-      </view>
-    </view>
-    <view wx:elif="{{!isLoading}}" class="empty-box card">暂无分类</view>
-  </view>
-
-  <view class="section">
-    <view class="section-header">
-      <view>
-        <view class="section-title">热门推荐</view>
-      </view>
-      <view class="section-link" bindtap="goList">全部选款</view>
-    </view>
-    <view class="product-grid" wx:if="{{hotProducts.length}}">
-      <product-card
-        wx:for="{{hotProducts}}"
-        wx:key="id"
-        product="{{item}}"
-        compact="{{true}}"
-        bind:tapcard="openProduct"
+        data-url="{{item.imageSrc}}"
+        bindtap="previewImage"
+        binderror="handleImageError"
       />
     </view>
-    <view wx:elif="{{!isLoading}}" class="empty-box card">暂无商品</view>
   </view>
 
-  <view class="section">
-    <view class="section-header">
-      <view class="section-title">成品展示</view>
-      <view class="section-subtitle">搭配参考</view>
-    </view>
-    <view class="showcase-grid" wx:if="{{showcases.length}}">
-      <view class="showcase-card card" wx:for="{{showcases}}" wx:key="id">
-        <image wx:if="{{item.image}}" class="showcase-image" src="{{item.image}}" mode="aspectFill" />
-        <view wx:else class="showcase-fallback">
-          <view class="showcase-shape"></view>
-        </view>
-        <view class="showcase-content">
-          <view class="showcase-title">{{item.title}}</view>
-          <view class="showcase-desc">{{item.description}}</view>
-        </view>
-      </view>
-    </view>
-    <view wx:elif="{{!isLoading}}" class="empty-box card">暂无展示图</view>
-  </view>
-
-  <floating-contact />
+  <view wx:else class="empty-box card">暂无手机壳图片</view>
 </view>

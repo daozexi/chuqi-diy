@@ -1,6 +1,10 @@
 {
-  "desc": "chuqi diy sitemap",
+  "desc": "RR-diy sitemap",
   "rules": [
+    {
+      "action": "disallow",
+      "page": "pages/admin/index"
+    },
     {
       "action": "allow",
       "page": "*"

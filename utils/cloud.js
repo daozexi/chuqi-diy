@@ -6,8 +6,7 @@ function supportsCloud() {
 }
 
 function resolveEnv() {
-  const settings = wx.getStorageSync('chuqi.imageSettings') || {};
-  return settings.cloudEnvId || PRODUCTION_CLOUD_ENV_ID || wx.cloud.DYNAMIC_CURRENT_ENV;
+  return PRODUCTION_CLOUD_ENV_ID || wx.cloud.DYNAMIC_CURRENT_ENV;
 }
 
 function initCloud() {

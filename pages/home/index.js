@@ -1,16 +1,22 @@
-const store = require('../../utils/store');
-const cloudStore = require('../../utils/cloud-store');
+const galleryStore = require('../../utils/gallery-store');
+
+function imageForView(image) {
+  return {
+    ...image,
+    imageSrc: image.fileID || image.url || '',
+    fallbackSrc: image.url || ''
+  };
+}
 
 Page({
   data: {
-    categories: [],
-    hotProducts: [],
-    showcases: [],
+    images: [],
     isLoading: true,
     loadError: ''
   },
 
   onShow() {
+    this.syncTabBar();
     this.loadData();
   },
 
@@ -21,9 +27,16 @@ Page({
 
   onShareAppMessage() {
     return {
-      title: 'RR-diy | 手机壳和贴纸自由搭配',
+      title: 'RR-diy 手机壳展示',
       path: '/pages/home/index'
     };
+  },
+
+  syncTabBar() {
+    const tabBar = this.getTabBar && this.getTabBar();
+    if (tabBar && typeof tabBar.setSelected === 'function') {
+      tabBar.setSelected('pages/home/index');
+    }
   },
 
   async loadData() {
@@ -33,81 +46,45 @@ Page({
     });
 
     try {
-      const { categories, products, showcases } = await cloudStore.getCatalogSnapshot();
-      const topCategories = (categories || []).filter((item) => !item.parentId);
-      const categoriesWithChildren = topCategories.map((category) => ({
-        ...category,
-        subcategories: (categories || []).filter((item) => item.parentId === category.id)
-      }));
-      const normalizedProducts = products || [];
-      const featuredProducts = normalizedProducts
-        .filter((item) => {
-          const tags = Array.isArray(item.tags) ? item.tags : [];
-          return tags.includes('热门') || tags.includes('爆款') || tags.includes('新品');
-        });
-      const hotProducts = (featuredProducts.length ? featuredProducts : normalizedProducts)
-        .slice(0, 4);
-      const cartCount = store.getCartCount();
-
+      const data = await galleryStore.listPublic();
       this.setData({
-        categories: categoriesWithChildren,
-        hotProducts,
-        showcases: showcases || [],
+        images: (data.images || [])
+          .filter((item) => item.type === galleryStore.IMAGE_TYPES.CASE)
+          .map(imageForView),
         isLoading: false
       });
-
-      if (cartCount > 0) {
-        wx.setTabBarBadge({
-          index: 2,
-          text: String(cartCount)
-        });
-      } else {
-        wx.removeTabBarBadge({
-          index: 2
-        });
-      }
     } catch (error) {
+      console.error('load case gallery failed:', error);
       this.setData({
         isLoading: false,
-        loadError: '内容加载失败，下拉刷新试试'
-      });
-      wx.showToast({
-        title: '云数据加载失败',
-        icon: 'none'
+        loadError: '图片加载失败，下拉重试'
       });
     }
   },
 
-  goCategory(event) {
-    const { id } = event.currentTarget.dataset;
-    wx.navigateTo({
-      url: '/pages/list/index?categoryId=' + id
+  previewImage(event) {
+    const current = event.currentTarget.dataset.url;
+    wx.previewImage({
+      current,
+      urls: this.data.images.map((item) => item.imageSrc || item.url || item.fileID).filter(Boolean)
     });
   },
 
-  goSubcategory(event) {
-    const { categoryId, id } = event.currentTarget.dataset;
-    wx.navigateTo({
-      url: '/pages/list/index?categoryId=' + categoryId + '&subcategoryId=' + id
-    });
-  },
+  handleImageError(event) {
+    const imageId = event.currentTarget.dataset.id;
+    const images = this.data.images.slice();
+    const index = images.findIndex((item) => item.id === imageId);
+    const target = images[index];
+    if (!target || !target.fallbackSrc || target.imageSrc === target.fallbackSrc) {
+      return;
+    }
 
-  openProduct(event) {
-    const product = event.detail.product;
-    wx.navigateTo({
-      url: '/pages/detail/index?id=' + product.id
-    });
-  },
-
-  goList() {
-    wx.navigateTo({
-      url: '/pages/list/index'
-    });
-  },
-
-  goDIY() {
-    wx.switchTab({
-      url: '/pages/diy/index'
+    images[index] = {
+      ...target,
+      imageSrc: target.fallbackSrc
+    };
+    this.setData({
+      images
     });
   }
 });

@@ -2,10 +2,6 @@
   "pages": [
     "pages/home/index",
     "pages/list/index",
-    "pages/detail/index",
-    "pages/diy/index",
-    "pages/cart/index",
-    "pages/profile/index",
     "pages/admin/index"
   ],
   "window": {
@@ -19,6 +15,7 @@
   "sitemapLocation": "sitemap.json",
   "lazyCodeLoading": "requiredComponents",
   "tabBar": {
+    "custom": true,
     "color": "#7b7fa0",
     "selectedColor": "#d978b1",
     "backgroundColor": "#ffffff",
@@ -26,32 +23,22 @@
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "\u9996\u9875",
+        "text": "手机壳",
         "iconPath": "assets/tabbar/home.png",
         "selectedIconPath": "assets/tabbar/home-active.png"
       },
       {
-        "pagePath": "pages/diy/index",
-        "text": "DIY\u642d\u914d",
+        "pagePath": "pages/list/index",
+        "text": "贴纸",
         "iconPath": "assets/tabbar/diy.png",
         "selectedIconPath": "assets/tabbar/diy-active.png"
       },
       {
-        "pagePath": "pages/cart/index",
-        "text": "\u6e05\u5355",
-        "iconPath": "assets/tabbar/cart.png",
-        "selectedIconPath": "assets/tabbar/cart-active.png"
-      },
-      {
-        "pagePath": "pages/profile/index",
-        "text": "\u6211\u7684",
+        "pagePath": "pages/admin/index",
+        "text": "管理",
         "iconPath": "assets/tabbar/profile.png",
         "selectedIconPath": "assets/tabbar/profile-active.png"
       }
     ]
-  },
-  "usingComponents": {
-    "floating-contact": "/components/floating-contact/index",
-    "product-card": "/components/product-card/index"
   }
 }

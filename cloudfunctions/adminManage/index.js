@@ -7,158 +7,98 @@ cloud.init({
 const db = cloud.database();
 
 const COLLECTIONS = {
-  categories: 'categories',
-  products: 'products',
-  showcases: 'showcases',
-  appConfig: 'app_config'
+  appConfig: 'app_config',
+  stickerCategories: 'sticker_categories',
+  galleryImages: 'gallery_images'
 };
 
-const DEFAULT_PHONE_MODELS = [
-  'iPhone 15 Pro',
-  'iPhone 15 Pro Max',
-  'iPhone 16',
-  'iPhone 16 Pro',
-  '华为 Mate 60',
-  '小米 14',
-  'OPPO Find X7'
-];
+function now() {
+  return Date.now();
+}
 
-const DEFAULT_APP_CONFIG = {
-  key: 'default',
-  contactWechat: 'chuqi_diy_shop',
-  adminOpenids: [],
-  createdAt: 0,
-  updatedAt: 0
-};
+function cleanString(value) {
+  return String(value || '').trim();
+}
 
-function removeUndefinedFields(payload) {
+function removePrivateFields(item) {
   const next = {};
-  Object.keys(payload || {}).forEach((key) => {
-    if (key.charAt(0) === '_' || key === 'palette') {
-      return;
-    }
-    if (payload[key] !== undefined) {
-      next[key] = payload[key];
+  Object.keys(item || {}).forEach((key) => {
+    if (key.charAt(0) !== '_' && item[key] !== undefined) {
+      next[key] = item[key];
     }
   });
   return next;
 }
 
-function normalizeStringArray(list) {
-  return (Array.isArray(list) ? list : [])
-    .map((item) => String(item || '').trim())
-    .filter(Boolean);
-}
-
-function normalizeAssetIdArray(list) {
-  return (Array.isArray(list) ? list : [])
-    .map((item) => String(item || '').trim())
-    .filter(Boolean);
-}
-
 function normalizeCategory(category) {
+  const raw = removePrivateFields(category);
   return {
-    id: '',
-    name: '',
-    parentId: '',
-    description: '',
-    sort: 0,
-    ...removeUndefinedFields(category)
+    id: cleanString(raw.id) || 'cat-' + now(),
+    name: cleanString(raw.name),
+    sort: Number(raw.sort) || 0,
+    createdAt: Number(raw.createdAt) || now(),
+    updatedAt: now()
   };
 }
 
-function normalizeProduct(product) {
-  const raw = removeUndefinedFields(product);
-  const baseCover = raw.coverImage || raw.image || '';
-  const baseGallery = normalizeStringArray(raw.galleryImages);
-  const coverImage = baseCover || baseGallery[0] || '';
-  const galleryImages = coverImage
-    ? [coverImage].concat(baseGallery.filter((item) => item !== coverImage))
-    : baseGallery;
-  const phoneModels = normalizeStringArray(raw.phoneModels);
-
+function normalizeImage(image) {
+  const raw = removePrivateFields(image);
+  const type = raw.type === 'sticker' ? 'sticker' : 'case';
   return {
-    id: '',
-    name: '',
-    categoryId: '',
-    subcategoryId: '',
-    description: '',
-    guidePrice: '参考价待确认',
-    tags: [],
-    phoneModels: [],
-    sort: 0,
-    ...raw,
-    image: coverImage,
-    coverImage,
-    coverAssetId: raw.coverAssetId || '',
-    galleryImages,
-    galleryAssetIds: normalizeAssetIdArray(raw.galleryAssetIds),
-    tags: normalizeStringArray(raw.tags),
-    phoneModels: raw.categoryId === 'case'
-      ? (phoneModels.length ? phoneModels : DEFAULT_PHONE_MODELS)
-      : [],
-    sort: Number(raw.sort) || 0
+    id: cleanString(raw.id) || 'img-' + now(),
+    type,
+    categoryId: type === 'sticker' ? cleanString(raw.categoryId) : '',
+    fileID: cleanString(raw.fileID || raw.url),
+    url: cleanString(raw.fileID || raw.url),
+    width: Number(raw.width) || 0,
+    height: Number(raw.height) || 0,
+    size: Number(raw.size) || 0,
+    sort: Number(raw.sort) || now(),
+    createdAt: Number(raw.createdAt) || now(),
+    updatedAt: now()
   };
 }
 
-function normalizeShowcase(showcase) {
-  const raw = removeUndefinedFields(showcase);
-  const imageList = normalizeStringArray(raw.imageList);
-  const image = raw.image || imageList[0] || '';
-
-  return {
-    id: '',
-    title: '',
-    description: '',
-    ...raw,
-    image,
-    imageList: image ? [image].concat(imageList.filter((item) => item !== image)) : imageList,
-    imageAssetIds: normalizeAssetIdArray(raw.imageAssetIds)
-  };
+async function getAppConfig() {
+  try {
+    const res = await db.collection(COLLECTIONS.appConfig).doc('default').get();
+    return res.data || {};
+  } catch (error) {
+    const res = await db.collection(COLLECTIONS.appConfig).where({
+      key: 'default'
+    }).limit(1).get().catch(() => ({ data: [] }));
+    return res.data && res.data[0] ? res.data[0] : {};
+  }
 }
 
-function normalizeAsset(asset) {
-  return {
-    id: '',
-    provider: 'local',
-    url: '',
-    fileID: '',
-    localPath: '',
-    folder: 'library',
-    size: 0,
-    width: 0,
-    height: 0,
-    fileType: 'jpg',
-    createdAt: 0,
-    updatedAt: 0,
-    usageCount: 0,
-    references: [],
-    ...removeUndefinedFields(asset)
-  };
+async function ensureCollection(collectionName) {
+  if (typeof db.createCollection !== 'function') {
+    return;
+  }
+  await db.createCollection(collectionName).catch(() => null);
 }
 
-function normalizeAppConfig(config) {
-  const raw = removeUndefinedFields(config);
-  return {
-    ...DEFAULT_APP_CONFIG,
-    ...raw,
-    contactWechat: String(raw.contactWechat || DEFAULT_APP_CONFIG.contactWechat).trim() || DEFAULT_APP_CONFIG.contactWechat,
-    adminOpenids: normalizeStringArray(raw.adminOpenids)
-  };
+async function isAdmin(openid) {
+  const config = await getAppConfig();
+  const adminOpenids = Array.isArray(config.adminOpenids) ? config.adminOpenids : [];
+  return adminOpenids.includes(openid);
 }
 
-async function fetchCollection(collectionName, orderField) {
+async function fetchAll(collectionName, orderField, direction) {
+  await ensureCollection(collectionName);
   const limit = 100;
   let skip = 0;
   let result = [];
 
   while (true) {
-    let query = db.collection(collectionName);
-    if (orderField) {
-      query = query.orderBy(orderField, 'asc');
+    const query = db.collection(collectionName);
+    let res;
+    try {
+      res = await query.skip(skip).limit(limit).get();
+    } catch (error) {
+      return [];
     }
-    const res = await query.skip(skip).limit(limit).get();
-    const list = (res.data || []).slice();
+    const list = res.data || [];
     result = result.concat(list);
     if (list.length < limit) {
       break;
@@ -167,134 +107,212 @@ async function fetchCollection(collectionName, orderField) {
   }
 
   if (orderField) {
+    const factor = direction === 'desc' ? -1 : 1;
     result = result.sort((left, right) => {
       const leftValue = Number(left[orderField] || 0);
       const rightValue = Number(right[orderField] || 0);
-      return leftValue - rightValue;
+      return (leftValue - rightValue) * factor;
     });
   }
 
   return result;
 }
 
-async function syncCollection(collectionName, items, normalizer) {
-  const existingDocs = await fetchCollection(collectionName);
-  const existingMap = {};
-  existingDocs.forEach((doc) => {
-    existingMap[doc.id] = doc;
+async function withTempUrls(images) {
+  const fileList = images.map((item) => item.fileID || item.url).filter(Boolean);
+  if (!fileList.length) {
+    return images;
+  }
+
+  const tempRes = await cloud.getTempFileURL({
+    fileList
+  });
+  const urlMap = {};
+  (tempRes.fileList || []).forEach((item) => {
+    if (item.status === 0) {
+      urlMap[item.fileID] = item.tempFileURL;
+    }
   });
 
-  for (let index = 0; index < items.length; index += 1) {
-    const normalized = normalizer({
-      ...items[index],
-      sort: Number(items[index].sort) || index + 1,
-      updatedAt: Date.now(),
-      createdAt: existingMap[items[index].id] ? existingMap[items[index].id].createdAt || Date.now() : Date.now()
-    });
-    const existing = existingMap[normalized.id];
-
-    if (existing && existing._id) {
-      await db.collection(collectionName).doc(existing._id).set({
-        data: normalized
-      });
-    } else {
-      await db.collection(collectionName).add({
-        data: normalized
-      });
-    }
-  }
-
-  const nextIds = new Set(items.map((item) => item.id));
-  const removedDocs = existingDocs.filter((doc) => !nextIds.has(doc.id));
-  for (let index = 0; index < removedDocs.length; index += 1) {
-    await db.collection(collectionName).doc(removedDocs[index]._id).remove();
-  }
+  return images.map((item) => ({
+    ...item,
+    displayUrl: urlMap[item.fileID] || item.fileID || item.url,
+    url: urlMap[item.fileID] || item.fileID || item.url
+  }));
 }
 
-exports.main = async (event, context) => {
-  const wxContext = cloud.getWXContext();
-  const openid = wxContext.OPENID;
+async function listData() {
+  const [categories, images] = await Promise.all([
+    fetchAll(COLLECTIONS.stickerCategories, 'sort', 'asc'),
+    fetchAll(COLLECTIONS.galleryImages, 'sort', 'desc')
+  ]);
 
-  let config = {};
-  try {
-    const docRes = await db.collection(COLLECTIONS.appConfig).doc('default').get();
-    config = docRes.data || {};
-  } catch (docError) {
-    const configRes = await db.collection(COLLECTIONS.appConfig).where({
-      key: 'default'
-    }).limit(1).get();
-    config = (configRes.data && configRes.data[0]) || {};
-  }
+  return {
+    success: true,
+    categories: categories.map(normalizeCategory),
+    images: await withTempUrls(images.map(normalizeImage))
+  };
+}
 
-  const adminOpenids = Array.isArray(config.adminOpenids) ? config.adminOpenids : [];
-  if (!adminOpenids.includes(openid)) {
+async function findDocByBusinessId(collectionName, id) {
+  await ensureCollection(collectionName);
+  const res = await db.collection(collectionName).where({
+    id
+  }).limit(1).get().catch(() => ({ data: [] }));
+  return res.data && res.data[0] ? res.data[0] : null;
+}
+
+async function saveCategory(data) {
+  await ensureCollection(COLLECTIONS.stickerCategories);
+  const category = normalizeCategory(data);
+  if (!category.name) {
     return {
       success: false,
-      message: '当前账号没有管理员权限'
+      message: '请填写分类名称'
     };
   }
 
-  const { action, data } = event;
+  const existing = await findDocByBusinessId(COLLECTIONS.stickerCategories, category.id);
+  if (existing && existing._id) {
+    await db.collection(COLLECTIONS.stickerCategories).doc(existing._id).set({
+      data: {
+        ...category,
+        createdAt: existing.createdAt || category.createdAt
+      }
+    });
+  } else {
+    await db.collection(COLLECTIONS.stickerCategories).add({
+      data: category
+    });
+  }
+
+  return {
+    success: true
+  };
+}
+
+async function deleteCategory(categoryId) {
+  const id = cleanString(categoryId);
+  const existing = await findDocByBusinessId(COLLECTIONS.stickerCategories, id);
+  if (existing && existing._id) {
+    await db.collection(COLLECTIONS.stickerCategories).doc(existing._id).remove();
+  }
+
+  await db.collection(COLLECTIONS.galleryImages).where({
+    type: 'sticker',
+    categoryId: id
+  }).update({
+    data: {
+      categoryId: '',
+      updatedAt: now()
+    }
+  }).catch(() => null);
+
+  return {
+    success: true
+  };
+}
+
+async function createImages(data) {
+  await ensureCollection(COLLECTIONS.galleryImages);
+  const images = Array.isArray(data && data.images) ? data.images : [];
+  for (let index = 0; index < images.length; index += 1) {
+    const image = normalizeImage({
+      ...images[index],
+      sort: now() + index
+    });
+    if (!image.fileID) {
+      continue;
+    }
+    await db.collection(COLLECTIONS.galleryImages).add({
+      data: image
+    });
+  }
+
+  return {
+    success: true
+  };
+}
+
+async function deleteImage(imageId) {
+  const image = await findDocByBusinessId(COLLECTIONS.galleryImages, cleanString(imageId));
+  if (!image) {
+    return {
+      success: true
+    };
+  }
+
+  if (image.fileID) {
+    await cloud.deleteFile({
+      fileList: [image.fileID]
+    }).catch(() => null);
+  }
+
+  await db.collection(COLLECTIONS.galleryImages).doc(image._id).remove();
+  return {
+    success: true
+  };
+}
+
+exports.main = async (event) => {
+  const wxContext = cloud.getWXContext();
+  const openid = wxContext.OPENID;
+  const action = event && event.action;
+  const data = event && event.data;
 
   try {
+    if (action === 'listPublic') {
+      return listData();
+    }
+
+    const authorized = await isAdmin(openid);
+    if (!authorized) {
+      return {
+        success: false,
+        openid,
+        message: '当前账号没有管理员权限'
+      };
+    }
+
     switch (action) {
-      case 'saveCategories':
-        await syncCollection(COLLECTIONS.categories, data, normalizeCategory);
-        return { success: true };
-      case 'saveProducts':
-        await syncCollection(COLLECTIONS.products, data, normalizeProduct);
-        return { success: true };
-      case 'saveShowcases':
-        await syncCollection(COLLECTIONS.showcases, data, normalizeShowcase);
-        return { success: true };
+      case 'adminList':
+        return {
+          ...(await listData()),
+          openid,
+          isAdmin: true
+        };
+      case 'saveStickerCategory':
+        return saveCategory(data);
+      case 'deleteStickerCategory':
+        return deleteCategory(data && data.categoryId);
+      case 'createImages':
+        return createImages(data);
+      case 'deleteImage':
+        return deleteImage(data && data.imageId);
       case 'saveAppConfig': {
-        const currentRes = await db.collection(COLLECTIONS.appConfig).doc('default').get().catch(() => null);
-        const current = currentRes ? currentRes.data : {};
-        const payload = normalizeAppConfig({
-          ...current,
-          ...data,
-          updatedAt: Date.now(),
-          createdAt: current.createdAt || Date.now()
-        });
+        await ensureCollection(COLLECTIONS.appConfig);
+        const current = await getAppConfig();
         await db.collection(COLLECTIONS.appConfig).doc('default').set({
-          data: payload
-        });
-        return { success: true };
-      }
-      case 'saveAsset': {
-        await db.collection('assets').add({
-          data: normalizeAsset(data)
-        });
-        return { success: true };
-      }
-      case 'updateAsset': {
-        const { assetId, patch } = data;
-        const assetRes = await db.collection('assets').where({ id: assetId }).limit(1).get();
-        if (assetRes.data && assetRes.data.length) {
-          const current = normalizeAsset(assetRes.data[0]);
-          const payload = normalizeAsset({
+          data: {
             ...current,
-            ...patch,
-            updatedAt: Date.now()
-          });
-          await db.collection('assets').doc(assetRes.data[0]._id).set({
-            data: payload
-          });
-        }
-        return { success: true };
-      }
-      case 'removeAsset': {
-        const assetRes = await db.collection('assets').where({ id: data }).limit(1).get();
-        if (assetRes.data && assetRes.data.length) {
-          await db.collection('assets').doc(assetRes.data[0]._id).remove();
-        }
-        return { success: true };
+            ...removePrivateFields(data || {}),
+            key: 'default',
+            updatedAt: now(),
+            createdAt: current.createdAt || now()
+          }
+        });
+        return {
+          success: true
+        };
       }
       default:
-        return { success: false, message: '未知操作: ' + action };
+        return {
+          success: false,
+          message: '未知操作: ' + action
+        };
     }
   } catch (error) {
-    console.error('adminManage error:', error);
+    console.error('adminManage failed:', error);
     return {
       success: false,
       message: error.message || '操作失败',

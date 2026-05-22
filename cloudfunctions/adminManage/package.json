@@ -1,9 +1,9 @@
 {
   "name": "adminManage",
   "version": "1.0.0",
-  "description": "管理员后台数据管理云函数，拥有数据库写权限",
+  "description": "RR-diy gallery admin management cloud function",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "latest"
+    "wx-server-sdk": "^3.0.1"
   }
 }

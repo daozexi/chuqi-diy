@@ -1,15 +1,11 @@
-<view class="page-shell">
-  <view wx:if="{{authLoading}}" class="empty-box card">
-    正在校验管理员权限...
-  </view>
+<view class="page-shell admin-page">
+  <view wx:if="{{authLoading}}" class="empty-box card">正在校验管理员权限...</view>
 
   <block wx:elif="{{!isAdminAuthorized}}">
-    <view class="empty-box card">
-      当前微信号没有后台管理权限。
-    </view>
+    <view class="empty-box card">{{authMessage || '当前微信号没有后台管理权限'}}</view>
     <view class="form-card card">
       <view class="section-title">当前 openid</view>
-      <view class="section-desc">把这个 openid 发给管理员，管理员添加到 app_config 的 adminOpenids 后，就可以获得后台权限。</view>
+      <view class="section-desc">如需开通后台权限，请复制当前 openid 后交给已有管理员添加。</view>
       <view class="form-group">
         <view class="field-label">当前微信 openid</view>
         <view class="picker-box">{{currentOpenid || '暂未获取到'}}</view>
@@ -19,49 +15,87 @@
   </block>
 
   <block wx:else>
-    <view class="form-card card">
-      <view class="section-title">管理员身份</view>
-      <view class="section-desc">这是当前登录微信号对应的 openid，可复制后维护管理员白名单。</view>
-      <view class="form-group">
-        <view class="field-label">当前 openid</view>
-        <view class="picker-box">{{currentOpenid || '暂未获取到'}}</view>
-      </view>
-      <button class="soft-button full-button" bindtap="copyCurrentOpenid">复制当前 openid</button>
-    </view>
-
     <view class="admin-hero card">
-      <view class="section-title">内容管理台</view>
-      <view class="section-desc">
-        现在已经升级成“素材库 + 封面图 + 图库 + 云存储优先”的图片方案，后台更接近正式运营形态。
-      </view>
+      <view class="eyebrow">ADMIN</view>
+      <view class="section-title">图片管理</view>
+      <view class="section-desc">手机壳直接展示；贴纸可选择分类，也可不选分类上传到“全部”。</view>
+      <view class="openid-line" bindtap="copyCurrentOpenid">当前 openid：{{currentOpenid}}</view>
     </view>
 
-    <scroll-view class="tab-scroll" scroll-x enable-flex>
-      <view class="pill-row">
-        <view class="pill {{activeTab === 'categories' ? 'active' : ''}}" data-tab="categories" bindtap="switchTab">分类管理</view>
-        <view class="pill {{activeTab === 'products' ? 'active' : ''}}" data-tab="products" bindtap="switchTab">商品管理</view>
-        <view class="pill {{activeTab === 'showcases' ? 'active' : ''}}" data-tab="showcases" bindtap="switchTab">买家秀</view>
-        <view class="pill {{activeTab === 'images' ? 'active' : ''}}" data-tab="images" bindtap="switchTab">图片管理</view>
-        <view class="pill {{activeTab === 'contact' ? 'active' : ''}}" data-tab="contact" bindtap="switchTab">联系微信</view>
-      </view>
-    </scroll-view>
+    <view class="tab-row">
+      <view class="tab {{activeTab === 'case' ? 'active' : ''}}" data-tab="case" bindtap="switchTab">手机壳</view>
+      <view class="tab {{activeTab === 'sticker' ? 'active' : ''}}" data-tab="sticker" bindtap="switchTab">贴纸</view>
+      <view class="tab {{activeTab === 'category' ? 'active' : ''}}" data-tab="category" bindtap="switchTab">贴纸分类</view>
+    </view>
 
-    <block wx:if="{{activeTab === 'categories'}}">
-      <view id="category-form" class="form-card card">
-        <view class="section-title">新增 / 编辑分类</view>
-        <view class="form-group">
-          <view class="field-label">分类名称</view>
-          <input class="text-input" placeholder="例如：立体浮雕贴" value="{{categoryForm.name}}" data-field="name" bindinput="inputCategoryField" />
+    <block wx:if="{{activeTab === 'case'}}">
+      <view class="form-card card">
+        <view class="section-title">手机壳图片</view>
+        <view class="section-desc">上传后会展示在“手机壳”页面。</view>
+        <button class="primary-button full-button" loading="{{isUploading}}" bindtap="uploadCaseImages">批量上传手机壳</button>
+      </view>
+
+      <view class="admin-grid">
+        <view class="admin-image-card card" wx:for="{{caseImages}}" wx:key="id">
+          <image
+            class="admin-image"
+            src="{{item.imageSrc}}"
+            mode="aspectFill"
+            lazy-load="{{true}}"
+            data-id="{{item.id}}"
+            data-url="{{item.imageSrc}}"
+            bindtap="previewImage"
+            binderror="handleImageError"
+          />
+          <button class="danger-button" data-id="{{item.id}}" bindtap="deleteImage">删除</button>
         </view>
+      </view>
+      <view wx:if="{{!caseImages.length}}" class="empty-box card">暂无手机壳图片</view>
+    </block>
+
+    <block wx:elif="{{activeTab === 'sticker'}}">
+      <view class="form-card card">
+        <view class="section-title">贴纸图片</view>
+        <view class="section-desc">不选分类仅展示在“全部”；选择分类后也会进入对应分类。</view>
         <view class="form-group">
-          <view class="field-label">上级分类</view>
-          <picker range="{{categoryParentRange}}" bindchange="pickCategoryParent">
-            <view class="picker-box">{{categoryParentLabel}}</view>
+          <view class="field-label">贴纸分类</view>
+          <picker range="{{stickerCategoryOptions}}" range-key="name" bindchange="pickStickerCategory">
+            <view class="picker-box">
+              {{selectedStickerCategoryName || '全部（不归类）'}}
+            </view>
           </picker>
         </view>
+        <button class="primary-button full-button" loading="{{isUploading}}" bindtap="uploadStickerImages">批量上传贴纸</button>
+      </view>
+
+      <view class="admin-grid">
+        <view class="admin-image-card card" wx:for="{{stickerImages}}" wx:key="id">
+          <image
+            class="admin-image"
+            src="{{item.imageSrc}}"
+            mode="aspectFill"
+            lazy-load="{{true}}"
+            data-id="{{item.id}}"
+            data-url="{{item.imageSrc}}"
+            bindtap="previewImage"
+            binderror="handleImageError"
+          />
+          <view class="image-meta">
+            分类：{{item.categoryName}}
+          </view>
+          <button class="danger-button" data-id="{{item.id}}" bindtap="deleteImage">删除</button>
+        </view>
+      </view>
+      <view wx:if="{{!stickerImages.length}}" class="empty-box card">暂无贴纸图片</view>
+    </block>
+
+    <block wx:else>
+      <view class="form-card card">
+        <view class="section-title">贴纸分类</view>
+        <view class="section-desc">用于前台筛选。删除分类不会删除图片，图片会保留在“全部”。</view>
         <view class="form-group">
-          <view class="field-label">分类说明</view>
-          <textarea class="textarea-input" maxlength="120" placeholder="补充分类说明" value="{{categoryForm.description}}" data-field="description" bindinput="inputCategoryField" />
+          <view class="field-label">分类名称</view>
+          <input class="text-input" value="{{categoryForm.name}}" placeholder="例如：立体贴 / 平面贴" bindinput="inputCategoryName" />
         </view>
         <view class="action-row">
           <button class="ghost-button" bindtap="resetCategoryForm">重置</button>
@@ -69,272 +103,16 @@
         </view>
       </view>
 
-      <view class="list-card card">
-        <view class="section-title">现有分类</view>
-        <view class="admin-list">
-          <view class="admin-row" wx:for="{{categories}}" wx:key="id">
-            <view class="admin-main">
-              <view class="admin-title">{{item.name}}</view>
-              <view class="admin-sub">上级：{{item.parentName}}</view>
-              <view class="admin-sub">{{item.description}}</view>
-            </view>
-            <view class="admin-actions">
-              <view class="action-pill edit" data-id="{{item.id}}" bindtap="editCategory">编辑</view>
-              <view class="action-pill danger" data-id="{{item.id}}" bindtap="deleteCategory">删除</view>
-            </view>
+      <view class="category-list card">
+        <view class="category-row" wx:for="{{categories}}" wx:key="id">
+          <view class="category-name">{{item.name}}</view>
+          <view class="category-actions">
+            <view class="small-action" data-id="{{item.id}}" bindtap="editCategory">编辑</view>
+            <view class="small-action danger" data-id="{{item.id}}" bindtap="deleteCategory">删除</view>
           </view>
         </view>
-      </view>
-    </block>
-
-    <block wx:elif="{{activeTab === 'products'}}">
-      <view id="product-form" class="form-card card">
-        <view class="section-title">新增 / 编辑商品</view>
-        <view class="form-group">
-          <view class="field-label">商品名称</view>
-          <input class="text-input" placeholder="例如：云朵奶油壳" value="{{productForm.name}}" data-field="name" bindinput="inputProductField" />
-        </view>
-        <view class="form-group">
-          <view class="field-label">所属分类</view>
-          <picker range="{{productCategoryRange}}" bindchange="pickProductCategory">
-            <view class="picker-box">{{productCategoryLabel}}</view>
-          </picker>
-        </view>
-        <view class="form-group" wx:if="{{productHasSubcategories}}">
-          <view class="field-label">二级分类</view>
-          <picker range="{{productSubcategoryRange}}" bindchange="pickProductSubcategory">
-            <view class="picker-box">{{productSubcategoryLabel}}</view>
-          </picker>
-        </view>
-        <view class="form-group">
-          <view class="field-label">描述</view>
-          <textarea class="textarea-input" maxlength="200" placeholder="商品描述" value="{{productForm.description}}" data-field="description" bindinput="inputProductField" />
-        </view>
-        <view class="form-group">
-          <view class="field-label">参考价格文案</view>
-          <input class="text-input" placeholder="例如：参考价 ¥39 起" value="{{productForm.guidePrice}}" data-field="guidePrice" bindinput="inputProductField" />
-        </view>
-        <view class="form-group" wx:if="{{productForm.categoryId === 'case'}}">
-          <view class="field-label">支持机型（每行一个）</view>
-          <textarea class="textarea-input" maxlength="300" placeholder="iPhone 16 Pro" value="{{productForm.phoneModelsText}}" data-field="phoneModelsText" bindinput="inputProductField" />
-        </view>
-        <view class="form-group">
-          <view class="field-label">商品标签</view>
-          <view class="chip-row">
-            <view
-              class="chip {{item.checked ? 'active' : ''}}"
-              wx:for="{{tagOptions}}"
-              wx:key="name"
-              data-tag="{{item.name}}"
-              bindtap="toggleProductTag"
-            >
-              {{item.name}}
-            </view>
-          </view>
-        </view>
-
-        <view class="form-group">
-          <view class="form-head">
-            <view class="field-label">封面图</view>
-            <view class="mini-link" bindtap="uploadProductCover">上传封面图</view>
-          </view>
-          <view wx:if="{{productForm.coverImage}}" class="cover-preview">
-            <image class="cover-image" src="{{productForm.coverImage}}" mode="aspectFill" />
-            <view class="cover-actions">
-              <view class="text-link" bindtap="removeProductCover">移除</view>
-            </view>
-          </view>
-          <view wx:else class="empty-mini">还没有封面图，可以上传新图或从素材库里直接选择。</view>
-        </view>
-
-        <view class="form-group">
-          <view class="form-head">
-            <view class="field-label">商品图库</view>
-            <view class="mini-link" bindtap="uploadProductGallery">批量上传详情图</view>
-          </view>
-          <scroll-view wx:if="{{productForm.galleryImages.length}}" class="thumb-scroll" scroll-x enable-flex>
-            <view class="thumb-row">
-              <view class="thumb-card" wx:for="{{productForm.galleryImages}}" wx:key="*this">
-                <image class="thumb-image" src="{{item}}" mode="aspectFill" />
-                <view class="thumb-remove" data-index="{{index}}" bindtap="removeProductGalleryImage">移除</view>
-              </view>
-            </view>
-          </scroll-view>
-          <view wx:else class="empty-mini">建议至少补 2-4 张细节图，商品详情页会自动展示。</view>
-        </view>
-
-        <view class="form-group">
-          <view class="field-label">最近素材库</view>
-          <view class="asset-grid compact">
-            <view class="asset-card" wx:for="{{recentAssets}}" wx:key="id">
-              <image class="asset-image" src="{{item.url}}" mode="aspectFill" />
-              <view class="asset-mini-actions">
-                <view class="mini-tag" data-id="{{item.id}}" bindtap="useAssetAsProductCover">设封面</view>
-                <view class="mini-tag" data-id="{{item.id}}" bindtap="useAssetAsProductGallery">加图库</view>
-              </view>
-            </view>
-          </view>
-        </view>
-
-        <view class="action-row">
-          <button class="ghost-button" bindtap="resetProductForm">重置</button>
-          <button class="primary-button" bindtap="saveProduct">保存商品</button>
-        </view>
-      </view>
-
-      <view class="list-card card">
-        <view class="section-title">现有商品</view>
-        <view class="admin-list">
-          <view class="product-row" wx:for="{{products}}" wx:key="id">
-            <view class="product-thumb">
-              <image wx:if="{{item.image}}" class="thumb-image" src="{{item.image}}" mode="aspectFill" />
-            </view>
-            <view class="admin-main">
-              <view class="admin-title">{{item.name}}</view>
-              <view class="admin-sub">{{item.categoryName}}<text wx:if="{{item.subcategoryName}}"> / {{item.subcategoryName}}</text></view>
-              <view class="admin-sub">{{item.guidePrice}}</view>
-              <view class="admin-sub">图库 {{item.galleryImages.length}} 张</view>
-            </view>
-            <view class="admin-actions">
-              <view class="action-pill edit" data-id="{{item.id}}" bindtap="editProduct">编辑</view>
-              <view class="action-pill danger" data-id="{{item.id}}" bindtap="deleteProduct">删除</view>
-            </view>
-          </view>
-        </view>
-      </view>
-    </block>
-
-    <block wx:elif="{{activeTab === 'showcases'}}">
-      <view id="showcase-form" class="form-card card">
-        <view class="section-title">新增 / 编辑买家秀</view>
-        <view class="form-group">
-          <view class="field-label">标题</view>
-          <input class="text-input" placeholder="例如：糖霜花园" value="{{showcaseForm.title}}" data-field="title" bindinput="inputShowcaseField" />
-        </view>
-        <view class="form-group">
-          <view class="field-label">说明</view>
-          <textarea class="textarea-input" maxlength="160" placeholder="补充这组展示图的搭配说明" value="{{showcaseForm.description}}" data-field="description" bindinput="inputShowcaseField" />
-        </view>
-        <view class="form-group">
-          <view class="form-head">
-            <view class="field-label">展示图片组</view>
-            <view class="mini-link" bindtap="uploadShowcaseImages">上传图片</view>
-          </view>
-          <scroll-view wx:if="{{showcaseForm.imageList.length}}" class="thumb-scroll" scroll-x enable-flex>
-            <view class="thumb-row">
-              <view class="thumb-card large" wx:for="{{showcaseForm.imageList}}" wx:key="*this">
-                <image class="thumb-image" src="{{item}}" mode="aspectFill" />
-                <view class="thumb-actions">
-                  <view class="mini-tag" data-index="{{index}}" bindtap="makeShowcasePrimary">设首图</view>
-                  <view class="mini-tag danger" data-index="{{index}}" bindtap="removeShowcaseImage">移除</view>
-                </view>
-              </view>
-            </view>
-          </scroll-view>
-          <view wx:else class="empty-mini">可上传多张，首页默认展示第一张作为主图。</view>
-        </view>
-
-        <view class="form-group">
-          <view class="field-label">最近素材库</view>
-          <view class="asset-grid compact">
-            <view class="asset-card" wx:for="{{recentAssets}}" wx:key="id">
-              <image class="asset-image" src="{{item.url}}" mode="aspectFill" />
-              <view class="asset-mini-actions">
-                <view class="mini-tag" data-id="{{item.id}}" bindtap="useAssetAsShowcase">加入买家秀</view>
-              </view>
-            </view>
-          </view>
-        </view>
-
-        <view class="action-row">
-          <button class="ghost-button" bindtap="resetShowcaseForm">重置</button>
-          <button class="primary-button" bindtap="saveShowcase">保存买家秀</button>
-        </view>
-      </view>
-
-      <view class="list-card card">
-        <view class="section-title">买家秀列表</view>
-        <view class="admin-list">
-          <view class="product-row" wx:for="{{showcases}}" wx:key="id">
-            <view class="product-thumb">
-              <image wx:if="{{item.image}}" class="thumb-image" src="{{item.image}}" mode="aspectFill" />
-            </view>
-            <view class="admin-main">
-              <view class="admin-title">{{item.title}}</view>
-              <view class="admin-sub">{{item.description}}</view>
-              <view class="admin-sub">图片 {{item.imageList.length}} 张</view>
-            </view>
-            <view class="admin-actions">
-              <view class="action-pill edit" data-id="{{item.id}}" bindtap="editShowcase">编辑</view>
-              <view class="action-pill danger" data-id="{{item.id}}" bindtap="deleteShowcase">删除</view>
-            </view>
-          </view>
-        </view>
-      </view>
-    </block>
-
-    <block wx:elif="{{activeTab === 'images'}}">
-      <view class="form-card card">
-        <view class="section-title">图片存储配置</view>
-        <view class="section-desc">{{imageStatusText}}，{{imageCapabilityText}}。</view>
-        <view class="form-group">
-          <view class="field-label">云环境 ID</view>
-          <view class="picker-box">{{imageSettings.cloudEnvId}}</view>
-        </view>
-        <view class="form-group">
-          <view class="field-label">云存储根目录</view>
-          <input class="text-input" placeholder="例如：chuqi-diy" value="{{imageSettings.cloudRoot}}" data-field="cloudRoot" bindinput="inputImageSetting" />
-        </view>
-        <button class="primary-button full-button" bindtap="saveImageSettings">保存图片配置</button>
-      </view>
-
-      <view class="form-card card">
-        <view class="form-head">
-          <view>
-            <view class="section-title">素材库</view>
-            <view class="section-desc">上传后的素材可以复用到商品封面、商品图库和买家秀。</view>
-          </view>
-          <view class="mini-link strong" bindtap="uploadLibraryImages">上传素材</view>
-        </view>
-
-        <view wx:if="{{assets.length}}" class="asset-grid">
-          <view class="asset-card full" wx:for="{{assets}}" wx:key="id">
-            <image class="asset-image" src="{{item.url}}" mode="aspectFill" bindtap="previewAsset" data-url="{{item.url}}" />
-            <view class="asset-body">
-              <view class="asset-meta-row">
-                <view class="asset-provider">{{item.providerLabel}}</view>
-                <view class="asset-usage">{{item.usageLabel}}</view>
-              </view>
-              <view class="asset-meta-row subtle">
-                <view>{{item.width}} x {{item.height}}</view>
-                <view>{{item.fileType}}</view>
-              </view>
-              <view wx:if="{{item.references.length}}" class="asset-ref">
-                {{item.references[0].label}}
-              </view>
-              <view class="asset-actions">
-                <view class="text-link" bindtap="previewAsset" data-url="{{item.url}}">预览</view>
-                <view class="text-link danger" bindtap="deleteAsset" data-id="{{item.id}}">删除</view>
-              </view>
-            </view>
-          </view>
-        </view>
-        <view wx:else class="empty-mini">还没有素材，先上传几张图建立素材库。</view>
-      </view>
-    </block>
-
-    <block wx:else>
-      <view class="form-card card">
-        <view class="section-title">联系微信配置</view>
-        <view class="section-desc">前台所有页面右下角悬浮按钮和“我的”页面都会同步这个微信号。</view>
-        <view class="form-group">
-          <view class="field-label">微信号</view>
-          <input class="text-input" placeholder="请输入微信号" value="{{contactWechat}}" bindinput="inputContact" />
-        </view>
-        <button class="primary-button full-button" bindtap="saveContact">保存微信号</button>
+        <view wx:if="{{!categories.length}}" class="empty-mini">暂无贴纸分类</view>
       </view>
     </block>
   </block>
-
-  <floating-contact />
 </view>

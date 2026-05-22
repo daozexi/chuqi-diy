@@ -1,5 +1,5 @@
 {
-  "description": "Chuqi DIY WeChat Mini Program",
+  "description": "RR-diy WeChat Mini Program",
   "packOptions": {
     "ignore": [
       {
@@ -41,7 +41,7 @@
   "cloudfunctionRoot": "cloudfunctions/",
   "libVersion": "3.15.1",
   "appid": "wx9deb62ad29313c9a",
-  "projectname": "chuqi-diy",
+  "projectname": "RR-diy",
   "simulatorType": "wechat",
   "condition": {},
   "simulatorPluginLibVersion": {},

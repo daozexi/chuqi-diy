@@ -1,54 +1,40 @@
-<view class="page-shell">
-  <view class="filter-block card">
-    <view class="section-title">选款区</view>
-    <view class="section-desc">手机壳、贴纸分开浏览，贴纸支持二级分类切换。</view>
+<view class="page-shell gallery-page">
+  <view class="gallery-head card">
+    <view class="page-title">贴纸</view>
+    <view class="page-count">{{filteredImages.length}} 张图片</view>
+  </view>
 
-    <scroll-view class="tab-scroll" scroll-x enable-flex>
-      <view class="pill-row">
-        <view
-          class="pill {{activeCategoryId === item.id ? 'active' : ''}}"
-          wx:for="{{topCategories}}"
-          wx:key="id"
-          data-id="{{item.id}}"
-          bindtap="switchCategory"
-        >
-          {{item.name}}
-        </view>
+  <scroll-view class="category-scroll" scroll-x enable-flex>
+    <view class="category-row">
+      <view
+        class="category-pill {{activeCategoryId === item.id ? 'active' : ''}}"
+        wx:for="{{categories}}"
+        wx:key="id"
+        data-id="{{item.id}}"
+        bindtap="switchCategory"
+      >
+        {{item.name}}
       </view>
-    </scroll-view>
+    </view>
+  </scroll-view>
 
-    <scroll-view wx:if="{{subcategories.length}}" class="tab-scroll tab-scroll-sub" scroll-x enable-flex>
-      <view class="pill-row">
-        <view
-          class="pill {{activeSubcategoryId === item.id ? 'active' : ''}}"
-          wx:for="{{subcategories}}"
-          wx:key="id"
-          data-id="{{item.id}}"
-          bindtap="switchSubcategory"
-        >
-          {{item.name}}
-        </view>
-      </view>
-    </scroll-view>
+  <view wx:if="{{isLoading}}" class="empty-box card">图片加载中...</view>
+  <view wx:elif="{{loadError}}" class="empty-box card">{{loadError}}</view>
+
+  <view wx:elif="{{filteredImages.length}}" class="image-list">
+    <view class="image-card card" wx:for="{{filteredImages}}" wx:key="id">
+      <image
+        class="gallery-image"
+        src="{{item.imageSrc}}"
+        mode="widthFix"
+        lazy-load="{{true}}"
+        data-id="{{item.id}}"
+        data-url="{{item.imageSrc}}"
+        bindtap="previewImage"
+        binderror="handleImageError"
+      />
+    </view>
   </view>
 
-  <view class="list-toolbar">
-    <view class="section-title">共 {{products.length}} 款</view>
-    <view class="toolbar-link" bindtap="goDIY">去搭配</view>
-  </view>
-
-  <view wx:if="{{products.length}}" class="product-grid">
-    <product-card
-      wx:for="{{products}}"
-      wx:key="id"
-      product="{{item}}"
-      bind:tapcard="openProduct"
-    />
-  </view>
-
-  <view wx:else class="empty-box card">
-    当前分类还没有商品，可以先去管理员页面补充内容。
-  </view>
-
-  <floating-contact />
+  <view wx:else class="empty-box card">当前分类暂无贴纸图片</view>
 </view>
