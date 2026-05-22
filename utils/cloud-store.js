@@ -435,7 +435,7 @@ async function getAppConfig() {
   }
 }
 
-async function saveAppConfig(patch) {
+async function saveAppConfigDirect(patch) {
   const db = cloud.getDB();
   const current = await getAppConfig();
   const payload = normalizeAppConfig({
@@ -453,6 +453,35 @@ async function saveAppConfig(patch) {
   return payload;
 }
 
+async function saveAppConfig(patch) {
+  try {
+    const res = await cloud.callFunction({
+      name: 'adminManage',
+      data: {
+        action: 'saveAppConfig',
+        data: patch
+      }
+    });
+    const result = res.result || {};
+    if (!result.success) {
+      throw new Error(result.message || '云函数操作失败');
+    }
+
+    const refreshed = await getAppConfig();
+    return refreshed;
+  } catch (error) {
+    const message = String((error && error.message) || error || '').toLowerCase();
+    const isCloudFunctionError = message.includes('云函数') || message.includes('function') || message.includes('cloud');
+
+    if (isCloudFunctionError) {
+      console.warn('adminManage 云函数调用失败，回退到前端直接写入:', error);
+      return saveAppConfigDirect(patch);
+    }
+
+    throw error;
+  }
+}
+
 async function getContact() {
   return (await getAppConfig()).contactWechat;
 }
@@ -463,7 +492,7 @@ async function saveContact(contactWechat) {
   });
 }
 
-async function syncCollection(collectionName, items, normalizer, cacheKey) {
+async function syncCollectionDirect(collectionName, items, normalizer, cacheKey) {
   const db = cloud.getDB();
   const existingDocs = await fetchCollection(collectionName);
   const existingMap = {};
@@ -501,6 +530,49 @@ async function syncCollection(collectionName, items, normalizer, cacheKey) {
     .map(normalizer);
   writeCache(cacheKey, refreshed);
   return refreshed;
+}
+
+async function syncCollection(collectionName, items, normalizer, cacheKey) {
+  const actionMap = {
+    [COLLECTIONS.categories]: 'saveCategories',
+    [COLLECTIONS.products]: 'saveProducts',
+    [COLLECTIONS.showcases]: 'saveShowcases'
+  };
+  const action = actionMap[collectionName];
+
+  if (!action) {
+    return syncCollectionDirect(collectionName, items, normalizer, cacheKey);
+  }
+
+  try {
+    const res = await cloud.callFunction({
+      name: 'adminManage',
+      data: {
+        action,
+        data: items
+      }
+    });
+    const result = res.result || {};
+    if (!result.success) {
+      throw new Error(result.message || '云函数操作失败');
+    }
+
+    const refreshed = (await fetchCollection(collectionName, collectionName === COLLECTIONS.showcases ? '' : 'sort'))
+      .map(normalizer);
+    writeCache(cacheKey, refreshed);
+    invalidateCatalogSnapshot();
+    return refreshed;
+  } catch (error) {
+    const message = String((error && error.message) || error || '').toLowerCase();
+    const isCloudFunctionError = message.includes('云函数') || message.includes('function') || message.includes('cloud');
+
+    if (isCloudFunctionError) {
+      console.warn('adminManage 云函数调用失败，回退到前端直接写入:', error);
+      return syncCollectionDirect(collectionName, items, normalizer, cacheKey);
+    }
+
+    throw error;
+  }
 }
 
 async function saveCategories(categories) {

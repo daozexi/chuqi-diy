@@ -183,7 +183,7 @@ async function getAssetById(assetId) {
   return list.find((item) => item.id === assetId) || null;
 }
 
-async function saveAssetRecord(asset) {
+async function saveAssetRecordDirect(asset) {
   const db = cloud.getDB();
   if (!db) {
     const list = read(STORAGE_KEYS.assetsCache, []).map(normalizeAsset);
@@ -198,7 +198,34 @@ async function saveAssetRecord(asset) {
   return asset;
 }
 
-async function updateAssetRecord(assetId, patch) {
+async function saveAssetRecord(asset) {
+  try {
+    const res = await cloud.callFunction({
+      name: 'adminManage',
+      data: {
+        action: 'saveAsset',
+        data: asset
+      }
+    });
+    const result = res.result || {};
+    if (!result.success) {
+      throw new Error(result.message || '云函数操作失败');
+    }
+    return asset;
+  } catch (error) {
+    const message = String((error && error.message) || error || '').toLowerCase();
+    const isCloudFunctionError = message.includes('云函数') || message.includes('function') || message.includes('cloud');
+
+    if (isCloudFunctionError) {
+      console.warn('adminManage 云函数调用失败，回退到前端直接写入:', error);
+      return saveAssetRecordDirect(asset);
+    }
+
+    throw error;
+  }
+}
+
+async function updateAssetRecordDirect(assetId, patch) {
   const db = cloud.getDB();
   if (!db) {
     const list = read(STORAGE_KEYS.assetsCache, []).map(normalizeAsset).map((item) => {
@@ -236,7 +263,43 @@ async function updateAssetRecord(assetId, patch) {
   return payload;
 }
 
-async function removeAssetRecord(assetId) {
+async function updateAssetRecord(assetId, patch) {
+  try {
+    const res = await cloud.callFunction({
+      name: 'adminManage',
+      data: {
+        action: 'updateAsset',
+        data: { assetId, patch }
+      }
+    });
+    const result = res.result || {};
+    if (!result.success) {
+      throw new Error(result.message || '云函数操作失败');
+    }
+
+    const current = await getAssetById(assetId);
+    if (!current) {
+      return null;
+    }
+    return normalizeAsset({
+      ...current,
+      ...patch,
+      updatedAt: Date.now()
+    });
+  } catch (error) {
+    const message = String((error && error.message) || error || '').toLowerCase();
+    const isCloudFunctionError = message.includes('云函数') || message.includes('function') || message.includes('cloud');
+
+    if (isCloudFunctionError) {
+      console.warn('adminManage 云函数调用失败，回退到前端直接写入:', error);
+      return updateAssetRecordDirect(assetId, patch);
+    }
+
+    throw error;
+  }
+}
+
+async function removeAssetRecordDirect(assetId) {
   const db = cloud.getDB();
   if (!db) {
     write(STORAGE_KEYS.assetsCache, read(STORAGE_KEYS.assetsCache, []).filter((item) => item.id !== assetId));
@@ -248,6 +311,32 @@ async function removeAssetRecord(assetId) {
   }).limit(1).get();
   if (res.data && res.data.length) {
     await db.collection(COLLECTION_NAME).doc(res.data[0]._id).remove();
+  }
+}
+
+async function removeAssetRecord(assetId) {
+  try {
+    const res = await cloud.callFunction({
+      name: 'adminManage',
+      data: {
+        action: 'removeAsset',
+        data: assetId
+      }
+    });
+    const result = res.result || {};
+    if (!result.success) {
+      throw new Error(result.message || '云函数操作失败');
+    }
+  } catch (error) {
+    const message = String((error && error.message) || error || '').toLowerCase();
+    const isCloudFunctionError = message.includes('云函数') || message.includes('function') || message.includes('cloud');
+
+    if (isCloudFunctionError) {
+      console.warn('adminManage 云函数调用失败，回退到前端直接写入:', error);
+      return removeAssetRecordDirect(assetId);
+    }
+
+    throw error;
   }
 }
 
