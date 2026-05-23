@@ -18,12 +18,13 @@
     <view class="admin-hero card">
       <view class="eyebrow">ADMIN</view>
       <view class="section-title">图片管理</view>
-      <view class="section-desc">手机壳直接展示；贴纸可选择分类，也可不选分类上传到“全部”。</view>
+      <view class="section-desc">手机壳按款式管理，首张图默认作为封面；贴纸可选择分类上传。</view>
       <view class="openid-line" bindtap="copyCurrentOpenid">当前 openid：{{currentOpenid}}</view>
     </view>
 
     <view class="tab-row">
       <view class="tab {{activeTab === 'case' ? 'active' : ''}}" data-tab="case" bindtap="switchTab">手机壳</view>
+      <view class="tab {{activeTab === 'caseCategory' ? 'active' : ''}}" data-tab="caseCategory" bindtap="switchTab">壳分类</view>
       <view class="tab {{activeTab === 'sticker' ? 'active' : ''}}" data-tab="sticker" bindtap="switchTab">贴纸</view>
       <view class="tab {{activeTab === 'category' ? 'active' : ''}}" data-tab="category" bindtap="switchTab">贴纸分类</view>
     </view>
@@ -31,59 +32,169 @@
     <block wx:if="{{activeTab === 'case'}}">
       <view class="form-card card">
         <view class="section-title">手机壳图片</view>
-        <view class="section-desc">上传后会展示在“手机壳”页面。</view>
+        <view class="section-desc">一次选择一组图片。第一张会作为封面，全部图片会进入详情页；不选分类时仅展示在“全部”。</view>
+        <view class="form-group">
+          <view class="field-label">上传时分类标签</view>
+          <view class="multi-category-row">
+            <view
+              class="category-chip {{!selectedCaseCategoryIds.length ? 'active' : ''}}"
+              data-id=""
+              bindtap="toggleUploadCaseCategory"
+            >全部</view>
+            <view
+              class="category-chip {{item.selected ? 'active' : ''}}"
+              wx:for="{{caseUploadCategoryOptions}}"
+              wx:key="id"
+              data-id="{{item.id}}"
+              bindtap="toggleUploadCaseCategory"
+            >{{item.name}}</view>
+          </view>
+          <view class="helper-text">当前：{{selectedCaseCategoryName}}</view>
+        </view>
         <button class="primary-button full-button" loading="{{isUploading}}" bindtap="uploadCaseImages">批量上传手机壳</button>
       </view>
 
-      <view class="admin-grid">
-        <view class="admin-image-card card" wx:for="{{caseImages}}" wx:key="id">
+      <view class="case-admin-grid">
+        <view class="case-admin-card card" wx:for="{{caseItems}}" wx:key="id">
           <image
-            class="admin-image"
+            class="case-admin-cover"
             src="{{item.imageSrc}}"
             mode="aspectFill"
             lazy-load="{{true}}"
             data-id="{{item.id}}"
-            data-url="{{item.imageSrc}}"
-            bindtap="previewImage"
-            binderror="handleImageError"
+            bindtap="previewCaseImages"
+            binderror="handleCaseImageError"
           />
-          <button class="danger-button" data-id="{{item.id}}" bindtap="deleteImage">删除</button>
+          <view class="case-admin-body">
+            <view class="case-admin-sub">{{item.imageCount}} 张详情图，点下方小图设封面</view>
+            <view class="image-meta-line">分类：{{item.categoryName}}</view>
+            <view class="sticker-category-editor">
+              <view
+                class="sticker-category-chip {{tag.selected ? 'active' : ''}}"
+                wx:for="{{item.categoryOptions}}"
+                wx:for-item="tag"
+                wx:key="id"
+                data-case-id="{{item.id}}"
+                data-category-id="{{tag.id}}"
+                bindtap="toggleCaseItemCategory"
+              >{{tag.name}}</view>
+            </view>
+          </view>
+          <scroll-view class="case-thumb-scroll" scroll-x enable-flex>
+            <view class="case-thumb-row">
+              <view
+                class="case-thumb-box {{thumb.id === item.coverImageId ? 'active' : ''}}"
+                wx:for="{{item.images}}"
+                wx:for-item="thumb"
+                wx:key="id"
+                data-case-id="{{item.id}}"
+                data-image-id="{{thumb.id}}"
+                bindtap="setCaseCoverFromThumb"
+              >
+                <image
+                  class="case-thumb"
+                  src="{{thumb.imageSrc}}"
+                  mode="aspectFill"
+                />
+                <view
+                  class="case-thumb-delete"
+                  data-case-id="{{item.id}}"
+                  data-image-id="{{thumb.id}}"
+                  catchtap="deleteCaseImage"
+                >删</view>
+              </view>
+            </view>
+          </scroll-view>
+          <view class="case-admin-actions">
+            <view class="case-action-row">
+              <view class="mini-action" data-id="{{item.id}}" bindtap="previewCaseImages">查看</view>
+              <view class="mini-action {{isUploading ? 'disabled' : ''}}" data-id="{{item.id}}" bindtap="appendCaseImages">加图</view>
+            </view>
+            <view class="mini-action danger full-danger" data-id="{{item.id}}" bindtap="deleteCaseItem">删除整组</view>
+          </view>
         </view>
       </view>
-      <view wx:if="{{!caseImages.length}}" class="empty-box card">暂无手机壳图片</view>
+      <view wx:if="{{!caseItems.length}}" class="empty-box card">暂无手机壳图片</view>
+    </block>
+
+    <block wx:elif="{{activeTab === 'caseCategory'}}">
+      <view class="form-card card">
+        <view class="section-title">手机壳分类</view>
+        <view class="section-desc">用于前台筛选。删除分类不会删除图片，手机壳会保留在“全部”。</view>
+        <view class="form-group">
+          <view class="field-label">分类名称</view>
+          <input class="text-input" value="{{caseCategoryForm.name}}" placeholder="例如：透明壳 / 镜面壳" bindinput="inputCaseCategoryName" />
+        </view>
+        <view class="action-row">
+          <button class="ghost-button" bindtap="resetCaseCategoryForm">重置</button>
+          <button class="primary-button" bindtap="saveCaseCategory">保存分类</button>
+        </view>
+      </view>
+
+      <view class="category-list card">
+        <view class="category-row" wx:for="{{caseCategories}}" wx:key="id">
+          <view class="category-name">{{item.name}}</view>
+          <view class="category-actions">
+            <view class="small-action" data-id="{{item.id}}" bindtap="editCaseCategory">编辑</view>
+            <view class="small-action danger" data-id="{{item.id}}" bindtap="deleteCaseCategory">删除</view>
+          </view>
+        </view>
+        <view wx:if="{{!caseCategories.length}}" class="empty-mini">暂无手机壳分类</view>
+      </view>
     </block>
 
     <block wx:elif="{{activeTab === 'sticker'}}">
       <view class="form-card card">
         <view class="section-title">贴纸图片</view>
-        <view class="section-desc">不选分类仅展示在“全部”；选择分类后也会进入对应分类。</view>
+        <view class="section-desc">一张贴纸可同时属于多个分类；不选分类时仅展示在“全部”。</view>
         <view class="form-group">
-          <view class="field-label">贴纸分类</view>
-          <picker range="{{stickerCategoryOptions}}" range-key="name" bindchange="pickStickerCategory">
-            <view class="picker-box">
-              {{selectedStickerCategoryName || '全部（不归类）'}}
-            </view>
-          </picker>
+          <view class="field-label">上传时分类标签</view>
+          <view class="multi-category-row">
+            <view
+              class="category-chip {{!selectedStickerCategoryIds.length ? 'active' : ''}}"
+              data-id=""
+              bindtap="toggleUploadStickerCategory"
+            >全部</view>
+            <view
+              class="category-chip {{item.selected ? 'active' : ''}}"
+              wx:for="{{uploadCategoryOptions}}"
+              wx:key="id"
+              data-id="{{item.id}}"
+              bindtap="toggleUploadStickerCategory"
+            >{{item.name}}</view>
+          </view>
+          <view class="helper-text">当前：{{selectedStickerCategoryName}}</view>
         </view>
         <button class="primary-button full-button" loading="{{isUploading}}" bindtap="uploadStickerImages">批量上传贴纸</button>
       </view>
 
       <view class="admin-grid">
-        <view class="admin-image-card card" wx:for="{{stickerImages}}" wx:key="id">
+        <view class="admin-image-card card sticker-admin-card" wx:for="{{stickerImages}}" wx:for-item="sticker" wx:key="id">
           <image
             class="admin-image"
-            src="{{item.imageSrc}}"
+            src="{{sticker.imageSrc}}"
             mode="aspectFill"
             lazy-load="{{true}}"
-            data-id="{{item.id}}"
-            data-url="{{item.imageSrc}}"
-            bindtap="previewImage"
-            binderror="handleImageError"
+            data-id="{{sticker.id}}"
+            data-url="{{sticker.imageSrc}}"
+            bindtap="previewStickerImage"
+            binderror="handleStickerImageError"
           />
-          <view class="image-meta">
-            分类：{{item.categoryName}}
+          <view class="sticker-card-body">
+            <view class="image-meta-line">分类：{{sticker.categoryName}}</view>
+            <view class="sticker-category-editor">
+              <view
+                class="sticker-category-chip {{tag.selected ? 'active' : ''}}"
+                wx:for="{{sticker.categoryOptions}}"
+                wx:for-item="tag"
+                wx:key="id"
+                data-image-id="{{sticker.id}}"
+                data-category-id="{{tag.id}}"
+                bindtap="toggleStickerImageCategory"
+              >{{tag.name}}</view>
+            </view>
           </view>
-          <button class="danger-button" data-id="{{item.id}}" bindtap="deleteImage">删除</button>
+          <view class="danger-button" data-id="{{sticker.id}}" bindtap="deleteImage">删除</view>
         </view>
       </view>
       <view wx:if="{{!stickerImages.length}}" class="empty-box card">暂无贴纸图片</view>

@@ -1,24 +1,38 @@
 <view class="page-shell gallery-page">
   <view class="gallery-head card">
     <view class="page-title">手机壳</view>
-    <view class="page-count">{{images.length}} 张图片</view>
+    <view class="page-count">{{filteredCases.length}} 款</view>
   </view>
+
+  <scroll-view class="category-scroll" scroll-x enable-flex wx:if="{{categories.length}}">
+    <view class="category-row">
+      <view
+        class="category-pill {{activeCategoryId === item.id ? 'active' : ''}}"
+        wx:for="{{categories}}"
+        wx:key="id"
+        data-id="{{item.id}}"
+        bindtap="switchCategory"
+      >{{item.name}}</view>
+    </view>
+  </scroll-view>
 
   <view wx:if="{{isLoading}}" class="empty-box card">图片加载中...</view>
   <view wx:elif="{{loadError}}" class="empty-box card">{{loadError}}</view>
 
-  <view wx:elif="{{images.length}}" class="image-list">
-    <view class="image-card card" wx:for="{{images}}" wx:key="id">
+  <view wx:elif="{{filteredCases.length}}" class="case-list">
+    <view class="case-card card" wx:for="{{filteredCases}}" wx:key="id" data-id="{{item.id}}" bindtap="openCaseDetail">
       <image
-        class="gallery-image"
+        class="case-cover"
         src="{{item.imageSrc}}"
         mode="widthFix"
         lazy-load="{{true}}"
         data-id="{{item.id}}"
-        data-url="{{item.imageSrc}}"
-        bindtap="previewImage"
         binderror="handleImageError"
       />
+      <view class="case-foot">
+        <view class="case-title">查看详情图</view>
+        <view class="case-count">{{item.imageCount}} 张</view>
+      </view>
     </view>
   </view>
 

@@ -1,4 +1,5 @@
 const cloud = require('./cloud');
+const galleryCache = require('./gallery-cache');
 
 const IMAGE_TYPES = {
   CASE: 'case',
@@ -10,11 +11,18 @@ const ALL_CATEGORY = {
   name: '全部'
 };
 
+const RETRYABLE_READ_ACTIONS = ['listPublic', 'listCases', 'listStickers', 'getCaseDetail', 'adminList'];
+
 function makeId(prefix) {
   return prefix + '-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
 }
 
-function callManage(action, data) {
+function isTimeoutError(error) {
+  const message = String((error && (error.errMsg || error.message)) || error || '');
+  return message.includes('-504003') || message.toLowerCase().includes('timed out') || message.includes('timeout');
+}
+
+function callManageOnce(action, data) {
   return cloud.callFunction({
     name: 'adminManage',
     data: {
@@ -28,6 +36,17 @@ function callManage(action, data) {
     }
     return result;
   });
+}
+
+async function callManage(action, data) {
+  try {
+    return await callManageOnce(action, data);
+  } catch (error) {
+    if (!RETRYABLE_READ_ACTIONS.includes(action) || !isTimeoutError(error)) {
+      throw error;
+    }
+    return callManageOnce(action, data);
+  }
 }
 
 function chooseImages(count) {
@@ -64,8 +83,55 @@ function getFileExtension(filePath) {
   return match ? match[1].toLowerCase() : 'jpg';
 }
 
+async function uploadFiles(options) {
+  const folder = options.folder || 'images';
+  const prefix = options.prefix || 'img';
+  const files = await chooseImages(options.count || 9);
+  const uploaded = [];
+
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index];
+    const extension = getFileExtension(file.tempFilePath);
+    const cloudPath = [
+      'rr-diy',
+      folder,
+      makeId(prefix) + '.' + extension
+    ].join('/');
+    const uploadResult = await uploadCloudFile(cloudPath, file.tempFilePath);
+    uploaded.push({
+      id: makeId(prefix + '-img'),
+      fileID: uploadResult.fileID,
+      width: file.width || 0,
+      height: file.height || 0,
+      size: file.size || 0
+    });
+  }
+
+  return uploaded;
+}
+
 async function listPublic() {
   return callManage('listPublic');
+}
+
+async function listCases() {
+  const data = await callManage('listCases');
+  galleryCache.setCases(data);
+  return data;
+}
+
+async function listStickers() {
+  const data = await callManage('listStickers');
+  galleryCache.setStickers(data);
+  return data;
+}
+
+async function getCaseDetail(caseId) {
+  const data = await callManage('getCaseDetail', {
+    caseId
+  });
+  galleryCache.setCaseDetail(caseId, data);
+  return data;
 }
 
 async function getAdminData() {
@@ -79,66 +145,237 @@ async function verifyAdmin() {
   return res.result || {};
 }
 
-async function uploadImages(options) {
-  const type = options.type;
-  const categoryId = options.categoryId || '';
-  const files = await chooseImages(options.count || 9);
-  const uploaded = [];
-
-  for (let index = 0; index < files.length; index += 1) {
-    const file = files[index];
-    const extension = getFileExtension(file.tempFilePath);
-    const cloudPath = [
-      'rr-diy',
-      type === IMAGE_TYPES.CASE ? 'cases' : 'stickers',
-      makeId(type) + '.' + extension
-    ].join('/');
-    const uploadResult = await uploadCloudFile(cloudPath, file.tempFilePath);
-    uploaded.push({
-      id: makeId('img'),
-      type,
-      categoryId: type === IMAGE_TYPES.STICKER ? categoryId : '',
-      fileID: uploadResult.fileID,
-      width: file.width || 0,
-      height: file.height || 0,
-      size: file.size || 0
-    });
-  }
+async function uploadStickerImages(options) {
+  const categoryIds = Array.isArray(options.categoryIds)
+    ? options.categoryIds
+    : (options.categoryId ? [options.categoryId] : []);
+  const uploaded = await uploadFiles({
+    folder: 'stickers',
+    prefix: 'sticker',
+    count: options.count || 9
+  });
 
   if (!uploaded.length) {
     return [];
   }
 
   await callManage('createImages', {
-    images: uploaded
+    images: uploaded.map((item) => ({
+      ...item,
+      type: IMAGE_TYPES.STICKER,
+      categoryId: categoryIds[0] || '',
+      categoryIds
+    }))
   });
+  galleryCache.clearStickers();
   return uploaded;
 }
 
+async function uploadCaseItem(options) {
+  const categoryIds = Array.isArray(options.categoryIds)
+    ? options.categoryIds
+    : (options.categoryId ? [options.categoryId] : []);
+  const uploaded = await uploadFiles({
+    folder: 'cases',
+    prefix: 'case',
+    count: options.count || 9
+  });
+
+  if (!uploaded.length) {
+    return [];
+  }
+
+  await callManage('createCaseItem', {
+    categoryIds,
+    images: uploaded
+  });
+  galleryCache.clearCases();
+  return uploaded;
+}
+
+async function appendCaseImages(caseId, options) {
+  const uploaded = await uploadFiles({
+    folder: 'cases',
+    prefix: 'case',
+    count: (options && options.count) || 9
+  });
+
+  if (!uploaded.length) {
+    return [];
+  }
+
+  await callManage('appendCaseImages', {
+    caseId,
+    images: uploaded
+  });
+  galleryCache.clearCases();
+  galleryCache.clearCaseDetail(caseId);
+  return uploaded;
+}
+
+function uploadImages(options) {
+  if (options.type === IMAGE_TYPES.CASE) {
+    return uploadCaseItem(options);
+  }
+  return uploadStickerImages(options);
+}
+
 function saveStickerCategory(payload) {
-  return callManage('saveStickerCategory', payload);
+  return callManage('saveStickerCategory', payload).then((result) => {
+    galleryCache.clearStickers();
+    return result;
+  });
+}
+
+function saveCaseCategory(payload) {
+  return callManage('saveCaseCategory', payload).then((result) => {
+    galleryCache.clearCases();
+    return result;
+  });
 }
 
 function deleteStickerCategory(categoryId) {
   return callManage('deleteStickerCategory', {
     categoryId
+  }).then((result) => {
+    galleryCache.clearStickers();
+    return result;
+  });
+}
+
+function deleteCaseCategory(categoryId) {
+  return callManage('deleteCaseCategory', {
+    categoryId
+  }).then((result) => {
+    galleryCache.clearCases();
+    return result;
   });
 }
 
 function deleteImage(imageId) {
   return callManage('deleteImage', {
     imageId
+  }).then((result) => {
+    galleryCache.clearStickers();
+    return result;
   });
+}
+
+function updateStickerCategories(imageId, categoryIds) {
+  return callManage('updateStickerCategories', {
+    imageId,
+    categoryIds: Array.isArray(categoryIds) ? categoryIds : []
+  }).then((result) => {
+    galleryCache.clearStickers();
+    return result;
+  });
+}
+
+function updateCaseCategories(caseId, categoryIds) {
+  return callManage('updateCaseCategories', {
+    caseId,
+    categoryIds: Array.isArray(categoryIds) ? categoryIds : []
+  }).then((result) => {
+    galleryCache.clearCases();
+    galleryCache.clearCaseDetail(caseId);
+    return result;
+  });
+}
+
+function setCaseCover(caseId, imageId) {
+  return callManage('setCaseCover', {
+    caseId,
+    imageId
+  }).then((result) => {
+    galleryCache.clearCases();
+    galleryCache.clearCaseDetail(caseId);
+    return result;
+  });
+}
+
+function deleteCaseItem(caseId) {
+  return callManage('deleteCaseItem', {
+    caseId
+  }).then((result) => {
+    galleryCache.clearCases();
+    galleryCache.clearCaseDetail(caseId);
+    return result;
+  });
+}
+
+function deleteCaseImage(caseId, imageId) {
+  return callManage('deleteCaseImage', {
+    caseId,
+    imageId
+  }).then((result) => {
+    galleryCache.clearCases();
+    galleryCache.clearCaseDetail(caseId);
+    return result;
+  });
+}
+
+function getCachedCases() {
+  return galleryCache.getCases();
+}
+
+function getCachedStickers() {
+  return galleryCache.getStickers();
+}
+
+function getCachedCaseDetail(caseId) {
+  return galleryCache.getCaseDetail(caseId);
+}
+
+function syncCacheFromAdminData(data) {
+  const cases = (data.cases || []).map((item) => ({
+    ...item,
+    images: [],
+    imageCount: Number(item.imageCount) || (Array.isArray(item.images) ? item.images.length : 0)
+  }));
+  const stickers = (data.images || []).filter((item) => item.type === IMAGE_TYPES.STICKER);
+
+  galleryCache.setCases({
+    success: true,
+    categories: data.caseCategories || [],
+    cases
+  });
+  galleryCache.setStickers({
+    success: true,
+    categories: data.categories || [],
+    images: stickers
+  });
+}
+
+function clearGalleryCache() {
+  galleryCache.clearAll();
 }
 
 module.exports = {
   IMAGE_TYPES,
   ALL_CATEGORY,
   listPublic,
+  listCases,
+  listStickers,
+  getCaseDetail,
+  getCachedCases,
+  getCachedStickers,
+  getCachedCaseDetail,
+  syncCacheFromAdminData,
+  clearGalleryCache,
   getAdminData,
   verifyAdmin,
   uploadImages,
+  uploadStickerImages,
+  uploadCaseItem,
+  appendCaseImages,
+  saveCaseCategory,
   saveStickerCategory,
+  deleteCaseCategory,
   deleteStickerCategory,
-  deleteImage
+  deleteImage,
+  updateCaseCategories,
+  updateStickerCategories,
+  setCaseCover,
+  deleteCaseItem,
+  deleteCaseImage
 };

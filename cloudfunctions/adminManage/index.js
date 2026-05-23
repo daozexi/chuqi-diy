@@ -8,6 +8,8 @@ const db = cloud.database();
 
 const COLLECTIONS = {
   appConfig: 'app_config',
+  caseItems: 'case_items',
+  caseCategories: 'case_categories',
   stickerCategories: 'sticker_categories',
   galleryImages: 'gallery_images'
 };
@@ -30,24 +32,30 @@ function removePrivateFields(item) {
   return next;
 }
 
-function normalizeCategory(category) {
-  const raw = removePrivateFields(category);
-  return {
-    id: cleanString(raw.id) || 'cat-' + now(),
-    name: cleanString(raw.name),
-    sort: Number(raw.sort) || 0,
-    createdAt: Number(raw.createdAt) || now(),
-    updatedAt: now()
-  };
+function makeId(prefix) {
+  return prefix + '-' + now() + '-' + Math.floor(Math.random() * 100000);
 }
 
-function normalizeImage(image) {
+function cleanStringList(value) {
+  const list = Array.isArray(value) ? value : (cleanString(value) ? [value] : []);
+  return Array.from(new Set(list.map(cleanString).filter(Boolean)));
+}
+
+function cleanCategoryIds(item) {
+  return Array.from(new Set(
+    cleanStringList(item && item.categoryIds).concat(cleanStringList(item && item.categoryId))
+  ));
+}
+
+function normalizeGalleryImage(image) {
   const raw = removePrivateFields(image);
   const type = raw.type === 'sticker' ? 'sticker' : 'case';
+  const categoryIds = cleanCategoryIds(raw);
   return {
-    id: cleanString(raw.id) || 'img-' + now(),
+    id: cleanString(raw.id) || makeId('img'),
     type,
-    categoryId: type === 'sticker' ? cleanString(raw.categoryId) : '',
+    categoryId: categoryIds[0] || '',
+    categoryIds,
     fileID: cleanString(raw.fileID || raw.url),
     url: cleanString(raw.fileID || raw.url),
     width: Number(raw.width) || 0,
@@ -57,6 +65,84 @@ function normalizeImage(image) {
     createdAt: Number(raw.createdAt) || now(),
     updatedAt: now()
   };
+}
+
+function normalizeCaseImage(image, index) {
+  const raw = removePrivateFields(image);
+  return {
+    id: cleanString(raw.id) || makeId('case-img'),
+    fileID: cleanString(raw.fileID || raw.url),
+    url: cleanString(raw.fileID || raw.url),
+    width: Number(raw.width) || 0,
+    height: Number(raw.height) || 0,
+    size: Number(raw.size) || 0,
+    sort: Number(raw.sort) || index + 1,
+    createdAt: Number(raw.createdAt) || now()
+  };
+}
+
+function normalizeCaseItem(item) {
+  const raw = removePrivateFields(item);
+  const categoryIds = cleanCategoryIds(raw);
+  const images = (Array.isArray(raw.images) ? raw.images : [])
+    .map(normalizeCaseImage)
+    .filter((image) => image.fileID);
+  const coverImageId = cleanString(raw.coverImageId) || (images[0] && images[0].id) || '';
+  const coverImage = images.find((image) => image.id === coverImageId) || images[0] || {};
+
+  return {
+    id: cleanString(raw.id) || makeId('case'),
+    categoryId: categoryIds[0] || '',
+    categoryIds,
+    coverImageId: coverImage.id || '',
+    coverFileID: cleanString(raw.coverFileID) || coverImage.fileID || '',
+    coverUrl: cleanString(raw.coverFileID || raw.coverUrl) || coverImage.fileID || '',
+    images,
+    imageCount: images.length,
+    sort: Number(raw.sort) || now(),
+    createdAt: Number(raw.createdAt) || now(),
+    updatedAt: now()
+  };
+}
+
+function legacyCaseFromGalleryImage(item) {
+  return normalizeCaseItem({
+    id: 'legacy-' + item.id,
+    categoryId: item.categoryId,
+    categoryIds: item.categoryIds,
+    images: [{
+      id: item.id,
+      fileID: item.fileID,
+      width: item.width,
+      height: item.height,
+      size: item.size,
+      sort: 1,
+      createdAt: item.createdAt
+    }],
+    coverImageId: item.id,
+    coverFileID: item.fileID,
+    sort: item.sort,
+    createdAt: item.createdAt,
+    legacyImageId: item.id
+  });
+}
+
+function normalizeCategory(category) {
+  const raw = removePrivateFields(category);
+  return {
+    id: cleanString(raw.id) || makeId('cat'),
+    name: cleanString(raw.name),
+    sort: Number(raw.sort) || 0,
+    createdAt: Number(raw.createdAt) || now(),
+    updatedAt: now()
+  };
+}
+
+async function ensureCollection(collectionName) {
+  if (typeof db.createCollection !== 'function') {
+    return;
+  }
+  await db.createCollection(collectionName).catch(() => null);
 }
 
 async function getAppConfig() {
@@ -69,13 +155,6 @@ async function getAppConfig() {
     }).limit(1).get().catch(() => ({ data: [] }));
     return res.data && res.data[0] ? res.data[0] : {};
   }
-}
-
-async function ensureCollection(collectionName) {
-  if (typeof db.createCollection !== 'function') {
-    return;
-  }
-  await db.createCollection(collectionName).catch(() => null);
 }
 
 async function isAdmin(openid) {
@@ -118,39 +197,135 @@ async function fetchAll(collectionName, orderField, direction) {
   return result;
 }
 
-async function withTempUrls(images) {
-  const fileList = images.map((item) => item.fileID || item.url).filter(Boolean);
+async function getTempUrlMap(fileIDs) {
+  const fileList = Array.from(new Set((fileIDs || []).filter(Boolean)));
   if (!fileList.length) {
-    return images;
+    return {};
   }
 
-  const tempRes = await cloud.getTempFileURL({
-    fileList
-  });
   const urlMap = {};
-  (tempRes.fileList || []).forEach((item) => {
-    if (item.status === 0) {
-      urlMap[item.fileID] = item.tempFileURL;
-    }
-  });
-
-  return images.map((item) => ({
-    ...item,
-    displayUrl: urlMap[item.fileID] || item.fileID || item.url,
-    url: urlMap[item.fileID] || item.fileID || item.url
-  }));
+  const batchSize = 50;
+  for (let index = 0; index < fileList.length; index += batchSize) {
+    const batch = fileList.slice(index, index + batchSize);
+    const tempRes = await cloud.getTempFileURL({ fileList: batch });
+    (tempRes.fileList || []).forEach((item) => {
+      if (item.status === 0) {
+        urlMap[item.fileID] = item.tempFileURL;
+      }
+    });
+  }
+  return urlMap;
 }
 
-async function listData() {
+function applyImageUrls(image, urlMap) {
+  return {
+    ...image,
+    displayUrl: urlMap[image.fileID] || image.fileID || image.url,
+    url: urlMap[image.fileID] || image.fileID || image.url
+  };
+}
+
+async function withStickerUrls(images) {
+  const urlMap = await getTempUrlMap(images.map((item) => item.fileID || item.url));
+  return images.map((item) => applyImageUrls(item, urlMap));
+}
+
+async function withCaseUrls(cases) {
+  const fileIDs = [];
+  cases.forEach((item) => {
+    if (item.coverFileID) {
+      fileIDs.push(item.coverFileID);
+    }
+    (item.images || []).forEach((image) => fileIDs.push(image.fileID));
+  });
+  const urlMap = await getTempUrlMap(fileIDs);
+
+  return cases.map((item) => {
+    const images = (item.images || []).map((image) => applyImageUrls(image, urlMap));
+    const coverImage = images.find((image) => image.id === item.coverImageId) || images[0] || {};
+    return {
+      ...item,
+      images,
+      imageCount: images.length,
+      coverFileID: coverImage.fileID || item.coverFileID,
+      coverUrl: urlMap[coverImage.fileID] || coverImage.fileID || item.coverUrl,
+      displayUrl: urlMap[coverImage.fileID] || coverImage.fileID || item.coverUrl
+    };
+  });
+}
+
+function withoutDetailImages(caseItem) {
+  const item = normalizeCaseItem(caseItem);
+  return {
+    ...item,
+    images: [],
+    imageCount: item.images.length
+  };
+}
+
+async function listCases() {
+  const [caseCategories, cases, images] = await Promise.all([
+    fetchAll(COLLECTIONS.caseCategories, 'sort', 'asc'),
+    fetchAll(COLLECTIONS.caseItems, 'sort', 'desc'),
+    fetchAll(COLLECTIONS.galleryImages, 'sort', 'desc')
+  ]);
+  const legacyCases = images
+    .map(normalizeGalleryImage)
+    .filter((item) => item.type === 'case' && item.fileID)
+    .map(legacyCaseFromGalleryImage);
+  const normalizedCases = cases.map(normalizeCaseItem).concat(legacyCases);
+  const coverFileIDs = normalizedCases.map((item) => item.coverFileID).filter(Boolean);
+  const urlMap = await getTempUrlMap(coverFileIDs);
+
+  return {
+    success: true,
+    categories: caseCategories.map(normalizeCategory),
+    cases: normalizedCases.map((item) => ({
+      ...withoutDetailImages(item),
+      coverUrl: urlMap[item.coverFileID] || item.coverFileID || item.coverUrl,
+      displayUrl: urlMap[item.coverFileID] || item.coverFileID || item.coverUrl
+    }))
+  };
+}
+
+async function listStickers() {
   const [categories, images] = await Promise.all([
     fetchAll(COLLECTIONS.stickerCategories, 'sort', 'asc'),
     fetchAll(COLLECTIONS.galleryImages, 'sort', 'desc')
   ]);
+  const stickers = images
+    .map(normalizeGalleryImage)
+    .filter((item) => item.type === 'sticker');
 
   return {
     success: true,
     categories: categories.map(normalizeCategory),
-    images: await withTempUrls(images.map(normalizeImage))
+    images: await withStickerUrls(stickers)
+  };
+}
+
+async function listData() {
+  const [caseCategories, categories, images, cases] = await Promise.all([
+    fetchAll(COLLECTIONS.caseCategories, 'sort', 'asc'),
+    fetchAll(COLLECTIONS.stickerCategories, 'sort', 'asc'),
+    fetchAll(COLLECTIONS.galleryImages, 'sort', 'desc'),
+    fetchAll(COLLECTIONS.caseItems, 'sort', 'desc')
+  ]);
+
+  const stickers = images
+    .map(normalizeGalleryImage)
+    .filter((item) => item.type === 'sticker');
+  const legacyCases = images
+    .map(normalizeGalleryImage)
+    .filter((item) => item.type === 'case' && item.fileID)
+    .map(legacyCaseFromGalleryImage);
+
+  return {
+    success: true,
+    caseCategories: caseCategories.map(normalizeCategory),
+    categories: categories.map(normalizeCategory),
+    images: await withStickerUrls(stickers),
+    cases: await withCaseUrls(cases.map(normalizeCaseItem).concat(legacyCases))
   };
 }
 
@@ -162,9 +337,15 @@ async function findDocByBusinessId(collectionName, id) {
   return res.data && res.data[0] ? res.data[0] : null;
 }
 
-async function saveCategory(data) {
-  await ensureCollection(COLLECTIONS.stickerCategories);
+async function findCaseDoc(caseId) {
+  return findDocByBusinessId(COLLECTIONS.caseItems, cleanString(caseId));
+}
+
+async function saveCategory(data, collectionName) {
+  const targetCollection = collectionName || COLLECTIONS.stickerCategories;
+  await ensureCollection(targetCollection);
   const category = normalizeCategory(data);
+  const isCreateMode = cleanString(data && data.mode) === 'create';
   if (!category.name) {
     return {
       success: false,
@@ -172,23 +353,37 @@ async function saveCategory(data) {
     };
   }
 
-  const existing = await findDocByBusinessId(COLLECTIONS.stickerCategories, category.id);
-  if (existing && existing._id) {
-    await db.collection(COLLECTIONS.stickerCategories).doc(existing._id).set({
+  const existing = await findDocByBusinessId(targetCollection, category.id);
+  if (!isCreateMode && existing && existing._id) {
+    await db.collection(targetCollection).doc(existing._id).set({
       data: {
         ...category,
         createdAt: existing.createdAt || category.createdAt
       }
     });
   } else {
-    await db.collection(COLLECTIONS.stickerCategories).add({
-      data: category
+    const categoryToCreate = existing && existing._id
+      ? {
+        ...category,
+        id: makeId('cat')
+      }
+      : category;
+    await db.collection(targetCollection).add({
+      data: categoryToCreate
     });
   }
 
   return {
     success: true
   };
+}
+
+function saveStickerCategory(data) {
+  return saveCategory(data, COLLECTIONS.stickerCategories);
+}
+
+function saveCaseCategory(data) {
+  return saveCategory(data, COLLECTIONS.caseCategories);
 }
 
 async function deleteCategory(categoryId) {
@@ -198,27 +393,78 @@ async function deleteCategory(categoryId) {
     await db.collection(COLLECTIONS.stickerCategories).doc(existing._id).remove();
   }
 
-  await db.collection(COLLECTIONS.galleryImages).where({
-    type: 'sticker',
-    categoryId: id
-  }).update({
-    data: {
-      categoryId: '',
-      updatedAt: now()
-    }
-  }).catch(() => null);
+  const images = await fetchAll(COLLECTIONS.galleryImages, 'sort', 'desc');
+  const stickers = images
+    .filter((item) => item.type === 'sticker')
+    .filter((item) => cleanCategoryIds(item).includes(id));
+  for (let index = 0; index < stickers.length; index += 1) {
+    const sticker = stickers[index];
+    const categoryIds = cleanCategoryIds(sticker).filter((item) => item !== id);
+    await db.collection(COLLECTIONS.galleryImages).doc(sticker._id).update({
+      data: {
+        categoryId: categoryIds[0] || '',
+        categoryIds,
+        updatedAt: now()
+      }
+    }).catch(() => null);
+  }
 
   return {
     success: true
   };
 }
 
-async function createImages(data) {
+async function deleteCaseCategory(categoryId) {
+  const id = cleanString(categoryId);
+  const existing = await findDocByBusinessId(COLLECTIONS.caseCategories, id);
+  if (existing && existing._id) {
+    await db.collection(COLLECTIONS.caseCategories).doc(existing._id).remove();
+  }
+
+  const [cases, images] = await Promise.all([
+    fetchAll(COLLECTIONS.caseItems, 'sort', 'desc'),
+    fetchAll(COLLECTIONS.galleryImages, 'sort', 'desc')
+  ]);
+  const affected = cases.filter((item) => cleanCategoryIds(item).includes(id));
+  for (let index = 0; index < affected.length; index += 1) {
+    const caseItem = affected[index];
+    const categoryIds = cleanCategoryIds(caseItem).filter((item) => item !== id);
+    await db.collection(COLLECTIONS.caseItems).doc(caseItem._id).update({
+      data: {
+        categoryId: categoryIds[0] || '',
+        categoryIds,
+        updatedAt: now()
+      }
+    }).catch(() => null);
+  }
+
+  const legacyCases = images
+    .filter((item) => item.type !== 'sticker')
+    .filter((item) => cleanCategoryIds(item).includes(id));
+  for (let index = 0; index < legacyCases.length; index += 1) {
+    const legacyCase = legacyCases[index];
+    const categoryIds = cleanCategoryIds(legacyCase).filter((item) => item !== id);
+    await db.collection(COLLECTIONS.galleryImages).doc(legacyCase._id).update({
+      data: {
+        categoryId: categoryIds[0] || '',
+        categoryIds,
+        updatedAt: now()
+      }
+    }).catch(() => null);
+  }
+
+  return {
+    success: true
+  };
+}
+
+async function createStickerImages(data) {
   await ensureCollection(COLLECTIONS.galleryImages);
   const images = Array.isArray(data && data.images) ? data.images : [];
   for (let index = 0; index < images.length; index += 1) {
-    const image = normalizeImage({
+    const image = normalizeGalleryImage({
       ...images[index],
+      type: 'sticker',
       sort: now() + index
     });
     if (!image.fileID) {
@@ -234,7 +480,31 @@ async function createImages(data) {
   };
 }
 
-async function deleteImage(imageId) {
+async function updateStickerCategories(data) {
+  const imageId = cleanString(data && data.imageId);
+  const image = await findDocByBusinessId(COLLECTIONS.galleryImages, imageId);
+  if (!image) {
+    return {
+      success: false,
+      message: '未找到贴纸图片'
+    };
+  }
+
+  const categoryIds = cleanStringList(data && data.categoryIds);
+  await db.collection(COLLECTIONS.galleryImages).doc(image._id).update({
+    data: {
+      categoryId: categoryIds[0] || '',
+      categoryIds,
+      updatedAt: now()
+    }
+  });
+
+  return {
+    success: true
+  };
+}
+
+async function deleteStickerImage(imageId) {
   const image = await findDocByBusinessId(COLLECTIONS.galleryImages, cleanString(imageId));
   if (!image) {
     return {
@@ -254,6 +524,310 @@ async function deleteImage(imageId) {
   };
 }
 
+async function createCaseItem(data) {
+  await ensureCollection(COLLECTIONS.caseItems);
+  const images = (Array.isArray(data && data.images) ? data.images : [])
+    .map(normalizeCaseImage)
+    .filter((image) => image.fileID);
+  const categoryIds = cleanStringList(data && data.categoryIds);
+
+  if (!images.length) {
+    return {
+      success: false,
+      message: '请先上传手机壳图片'
+    };
+  }
+
+  const coverImage = images[0];
+  const item = normalizeCaseItem({
+    id: data && data.id,
+    categoryId: categoryIds[0] || '',
+    categoryIds,
+    images,
+    coverImageId: coverImage.id,
+    coverFileID: coverImage.fileID,
+    sort: now(),
+    createdAt: now()
+  });
+
+  await db.collection(COLLECTIONS.caseItems).add({
+    data: item
+  });
+
+  return {
+    success: true,
+    caseItem: item
+  };
+}
+
+async function updateCaseCategories(data) {
+  const caseId = cleanString(data && data.caseId);
+  const existing = await findCaseDoc(caseId);
+  const categoryIds = cleanStringList(data && data.categoryIds);
+
+  if (!existing && caseId.indexOf('legacy-') === 0) {
+    const legacyImageId = caseId.replace('legacy-', '');
+    const legacyDoc = await findDocByBusinessId(COLLECTIONS.galleryImages, legacyImageId);
+    if (!legacyDoc || !legacyDoc._id) {
+      return {
+        success: false,
+        message: '未找到手机壳'
+      };
+    }
+
+    await db.collection(COLLECTIONS.galleryImages).doc(legacyDoc._id).update({
+      data: {
+        categoryId: categoryIds[0] || '',
+        categoryIds,
+        updatedAt: now()
+      }
+    });
+
+    return {
+      success: true
+    };
+  }
+
+  if (!existing || !existing._id) {
+    return {
+      success: false,
+      message: '未找到手机壳'
+    };
+  }
+
+  await db.collection(COLLECTIONS.caseItems).doc(existing._id).update({
+    data: {
+      categoryId: categoryIds[0] || '',
+      categoryIds,
+      updatedAt: now()
+    }
+  });
+
+  return {
+    success: true
+  };
+}
+
+async function appendCaseImages(data) {
+  const caseId = cleanString(data && data.caseId);
+  const existing = await findCaseDoc(caseId);
+  const oldImages = Array.isArray(existing && existing.images) ? existing.images.map(normalizeCaseImage) : [];
+  let legacyCategoryIds = [];
+  if (!existing || !existing._id) {
+    if (caseId.indexOf('legacy-') !== 0) {
+      return {
+        success: false,
+        message: '未找到手机壳'
+      };
+    }
+
+    const legacyImageId = caseId.replace('legacy-', '');
+    const legacyDoc = await findDocByBusinessId(COLLECTIONS.galleryImages, legacyImageId);
+    if (!legacyDoc || !legacyDoc._id) {
+      return {
+        success: false,
+        message: '未找到手机壳'
+      };
+    }
+
+    legacyCategoryIds = cleanCategoryIds(legacyDoc);
+    oldImages.push(normalizeCaseImage({
+      id: legacyDoc.id,
+      fileID: legacyDoc.fileID,
+      width: legacyDoc.width,
+      height: legacyDoc.height,
+      size: legacyDoc.size,
+      sort: 1,
+      createdAt: legacyDoc.createdAt
+    }));
+  }
+
+  const newImages = (Array.isArray(data && data.images) ? data.images : [])
+    .map((image, index) => normalizeCaseImage({
+      ...image,
+      sort: oldImages.length + index + 1
+    }))
+    .filter((image) => image.fileID);
+
+  if (!newImages.length) {
+    return {
+      success: false,
+      message: '请先选择详情图'
+    };
+  }
+
+  const next = normalizeCaseItem({
+    ...(existing || {}),
+    id: existing ? existing.id : makeId('case'),
+    categoryId: existing ? existing.categoryId : legacyCategoryIds[0] || '',
+    categoryIds: existing ? existing.categoryIds : legacyCategoryIds,
+    images: oldImages.concat(newImages),
+    coverImageId: existing ? existing.coverImageId : oldImages[0].id,
+    updatedAt: now()
+  });
+
+  if (existing && existing._id) {
+    await db.collection(COLLECTIONS.caseItems).doc(existing._id).set({
+      data: next
+    });
+  } else {
+    await db.collection(COLLECTIONS.caseItems).add({
+      data: next
+    });
+    const legacyImageId = caseId.replace('legacy-', '');
+    const legacyDoc = await findDocByBusinessId(COLLECTIONS.galleryImages, legacyImageId);
+    if (legacyDoc && legacyDoc._id) {
+      await db.collection(COLLECTIONS.galleryImages).doc(legacyDoc._id).remove();
+    }
+  }
+
+  return {
+    success: true
+  };
+}
+
+async function setCaseCover(data) {
+  const caseId = cleanString(data && data.caseId);
+  const imageId = cleanString(data && data.imageId);
+  const existing = await findCaseDoc(caseId);
+  if (!existing || !existing._id) {
+    return {
+      success: false,
+      message: '未找到手机壳'
+    };
+  }
+
+  const images = Array.isArray(existing.images) ? existing.images.map(normalizeCaseImage) : [];
+  const cover = images.find((image) => image.id === imageId);
+  if (!cover) {
+    return {
+      success: false,
+      message: '未找到封面图'
+    };
+  }
+
+  const next = normalizeCaseItem({
+    ...existing,
+    images,
+    coverImageId: cover.id,
+    coverFileID: cover.fileID,
+    updatedAt: now()
+  });
+
+  await db.collection(COLLECTIONS.caseItems).doc(existing._id).set({
+    data: next
+  });
+
+  return {
+    success: true
+  };
+}
+
+async function deleteCaseItem(caseId) {
+  const id = cleanString(caseId);
+  if (id.indexOf('legacy-') === 0) {
+    return deleteStickerImage(id.replace('legacy-', ''));
+  }
+
+  const existing = await findCaseDoc(id);
+  if (!existing || !existing._id) {
+    return {
+      success: true
+    };
+  }
+
+  const fileList = (Array.isArray(existing.images) ? existing.images : [])
+    .map((image) => image.fileID)
+    .filter(Boolean);
+  if (fileList.length) {
+    await cloud.deleteFile({
+      fileList
+    }).catch(() => null);
+  }
+
+  await db.collection(COLLECTIONS.caseItems).doc(existing._id).remove();
+  return {
+    success: true
+  };
+}
+
+async function deleteCaseImage(data) {
+  const caseId = cleanString(data && data.caseId);
+  const imageId = cleanString(data && data.imageId);
+  const existing = await findCaseDoc(caseId);
+  if (!existing || !existing._id) {
+    return {
+      success: false,
+      message: '未找到手机壳'
+    };
+  }
+
+  const images = Array.isArray(existing.images) ? existing.images.map(normalizeCaseImage) : [];
+  const target = images.find((image) => image.id === imageId);
+  if (!target) {
+    return {
+      success: false,
+      message: '未找到详情图'
+    };
+  }
+
+  if (images.length <= 1) {
+    return {
+      success: false,
+      message: '至少保留一张图，可删除整个款式'
+    };
+  }
+
+  const nextImages = images.filter((image) => image.id !== imageId);
+  const nextCover = existing.coverImageId === imageId ? nextImages[0] : nextImages.find((image) => image.id === existing.coverImageId) || nextImages[0];
+  const next = normalizeCaseItem({
+    ...existing,
+    images: nextImages,
+    coverImageId: nextCover.id,
+    coverFileID: nextCover.fileID,
+    updatedAt: now()
+  });
+
+  await db.collection(COLLECTIONS.caseItems).doc(existing._id).set({
+    data: next
+  });
+
+  if (target.fileID) {
+    await cloud.deleteFile({
+      fileList: [target.fileID]
+    }).catch(() => null);
+  }
+
+  return {
+    success: true
+  };
+}
+
+async function getCaseDetail(caseId) {
+  const id = cleanString(caseId);
+  const existing = await findCaseDoc(id);
+  let caseItem = existing ? normalizeCaseItem(existing) : null;
+
+  if (!caseItem && id.indexOf('legacy-') === 0) {
+    const legacyImageId = id.replace('legacy-', '');
+    const legacyDoc = await findDocByBusinessId(COLLECTIONS.galleryImages, legacyImageId);
+    if (legacyDoc) {
+      const legacyImage = normalizeGalleryImage(legacyDoc);
+      caseItem = legacyCaseFromGalleryImage({
+        ...legacyImage,
+        id: legacyImage.id
+      });
+    }
+  }
+
+  const caseWithUrls = caseItem ? (await withCaseUrls([caseItem]))[0] : null;
+  return {
+    success: !!caseWithUrls,
+    caseItem: caseWithUrls,
+    message: caseWithUrls ? '' : '未找到手机壳'
+  };
+}
+
 exports.main = async (event) => {
   const wxContext = cloud.getWXContext();
   const openid = wxContext.OPENID;
@@ -263,6 +837,15 @@ exports.main = async (event) => {
   try {
     if (action === 'listPublic') {
       return listData();
+    }
+    if (action === 'listCases') {
+      return listCases();
+    }
+    if (action === 'listStickers') {
+      return listStickers();
+    }
+    if (action === 'getCaseDetail') {
+      return getCaseDetail(data && data.caseId);
     }
 
     const authorized = await isAdmin(openid);
@@ -282,13 +865,31 @@ exports.main = async (event) => {
           isAdmin: true
         };
       case 'saveStickerCategory':
-        return saveCategory(data);
+        return saveStickerCategory(data);
+      case 'saveCaseCategory':
+        return saveCaseCategory(data);
       case 'deleteStickerCategory':
         return deleteCategory(data && data.categoryId);
+      case 'deleteCaseCategory':
+        return deleteCaseCategory(data && data.categoryId);
       case 'createImages':
-        return createImages(data);
+        return createStickerImages(data);
+      case 'updateStickerCategories':
+        return updateStickerCategories(data);
       case 'deleteImage':
-        return deleteImage(data && data.imageId);
+        return deleteStickerImage(data && data.imageId);
+      case 'createCaseItem':
+        return createCaseItem(data);
+      case 'updateCaseCategories':
+        return updateCaseCategories(data);
+      case 'appendCaseImages':
+        return appendCaseImages(data);
+      case 'setCaseCover':
+        return setCaseCover(data);
+      case 'deleteCaseItem':
+        return deleteCaseItem(data && data.caseId);
+      case 'deleteCaseImage':
+        return deleteCaseImage(data);
       case 'saveAppConfig': {
         await ensureCollection(COLLECTIONS.appConfig);
         const current = await getAppConfig();

@@ -1,8 +1,13 @@
 const galleryStore = require('../../utils/gallery-store');
 
 function imageForView(image) {
+  const categoryIds = Array.isArray(image.categoryIds)
+    ? image.categoryIds
+    : (image.categoryId ? [image.categoryId] : []);
   return {
     ...image,
+    categoryIds,
+    categoryId: image.categoryId || categoryIds[0] || '',
     imageSrc: image.fileID || image.url || '',
     fallbackSrc: image.url || ''
   };
@@ -20,11 +25,15 @@ Page({
 
   onShow() {
     this.syncTabBar();
-    this.loadData();
+    this.loadData({
+      preferCache: true
+    });
   },
 
   async onPullDownRefresh() {
-    await this.loadData();
+    await this.loadData({
+      preferCache: false
+    });
     wx.stopPullDownRefresh();
   },
 
@@ -42,31 +51,50 @@ Page({
     }
   },
 
-  async loadData() {
+  applyStickerData(data) {
+    const categories = [galleryStore.ALL_CATEGORY].concat(data.categories || []);
+    const images = (data.images || [])
+      .filter((item) => item.type === galleryStore.IMAGE_TYPES.STICKER)
+      .map(imageForView);
+    const activeCategoryId = categories.some((item) => item.id === this.data.activeCategoryId)
+      ? this.data.activeCategoryId
+      : galleryStore.ALL_CATEGORY.id;
+
     this.setData({
-      isLoading: true,
+      categories,
+      images,
+      activeCategoryId,
+      isLoading: false,
       loadError: ''
     });
+    this.applyFilter();
+  },
+
+  async loadData(options) {
+    const preferCache = !options || options.preferCache !== false;
+    const cached = preferCache ? galleryStore.getCachedStickers() : null;
+    const hasCache = !!(cached && cached.data);
+    if (hasCache) {
+      this.applyStickerData(cached.data);
+    } else {
+      this.setData({
+        isLoading: true,
+        loadError: ''
+      });
+    }
 
     try {
-      const data = await galleryStore.listPublic();
-      const categories = [galleryStore.ALL_CATEGORY].concat(data.categories || []);
-      const images = (data.images || [])
-        .filter((item) => item.type === galleryStore.IMAGE_TYPES.STICKER)
-        .map(imageForView);
-      const activeCategoryId = categories.some((item) => item.id === this.data.activeCategoryId)
-        ? this.data.activeCategoryId
-        : galleryStore.ALL_CATEGORY.id;
-
-      this.setData({
-        categories,
-        images,
-        activeCategoryId,
-        isLoading: false
-      });
-      this.applyFilter();
+      const data = await galleryStore.listStickers();
+      this.applyStickerData(data);
     } catch (error) {
       console.error('load sticker gallery failed:', error);
+      if (hasCache) {
+        this.setData({
+          isLoading: false,
+          loadError: ''
+        });
+        return;
+      }
       this.setData({
         isLoading: false,
         loadError: '图片加载失败，下拉重试'
@@ -85,7 +113,7 @@ Page({
     const activeCategoryId = this.data.activeCategoryId;
     const filteredImages = activeCategoryId === galleryStore.ALL_CATEGORY.id
       ? this.data.images
-      : this.data.images.filter((item) => item.categoryId === activeCategoryId);
+      : this.data.images.filter((item) => (item.categoryIds || []).includes(activeCategoryId));
 
     this.setData({
       filteredImages

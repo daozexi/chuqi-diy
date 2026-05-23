@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/home/index",
+    "pages/case-detail/index",
     "pages/list/index",
     "pages/admin/index"
   ],

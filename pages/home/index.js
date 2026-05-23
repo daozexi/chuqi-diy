@@ -1,27 +1,39 @@
 const galleryStore = require('../../utils/gallery-store');
 
-function imageForView(image) {
+function caseForView(item) {
+  const categoryIds = Array.isArray(item.categoryIds)
+    ? item.categoryIds
+    : (item.categoryId ? [item.categoryId] : []);
   return {
-    ...image,
-    imageSrc: image.fileID || image.url || '',
-    fallbackSrc: image.url || ''
+    ...item,
+    categoryIds,
+    categoryId: item.categoryId || categoryIds[0] || '',
+    imageSrc: item.coverFileID || item.coverUrl || item.displayUrl || '',
+    fallbackSrc: item.coverUrl || item.displayUrl || ''
   };
 }
 
 Page({
   data: {
-    images: [],
+    categories: [galleryStore.ALL_CATEGORY],
+    cases: [],
+    filteredCases: [],
+    activeCategoryId: galleryStore.ALL_CATEGORY.id,
     isLoading: true,
     loadError: ''
   },
 
   onShow() {
     this.syncTabBar();
-    this.loadData();
+    this.loadData({
+      preferCache: true
+    });
   },
 
   async onPullDownRefresh() {
-    await this.loadData();
+    await this.loadData({
+      preferCache: false
+    });
     wx.stopPullDownRefresh();
   },
 
@@ -39,22 +51,47 @@ Page({
     }
   },
 
-  async loadData() {
+  applyCaseData(data) {
+    const categories = [galleryStore.ALL_CATEGORY].concat(data.categories || []);
+    const cases = (data.cases || []).map(caseForView);
+    const activeCategoryId = categories.some((item) => item.id === this.data.activeCategoryId)
+      ? this.data.activeCategoryId
+      : galleryStore.ALL_CATEGORY.id;
     this.setData({
-      isLoading: true,
+      categories,
+      cases,
+      activeCategoryId,
+      isLoading: false,
       loadError: ''
     });
+    this.applyFilter();
+  },
+
+  async loadData(options) {
+    const preferCache = !options || options.preferCache !== false;
+    const cached = preferCache ? galleryStore.getCachedCases() : null;
+    const hasCache = !!(cached && cached.data);
+    if (hasCache) {
+      this.applyCaseData(cached.data);
+    } else {
+      this.setData({
+        isLoading: true,
+        loadError: ''
+      });
+    }
 
     try {
-      const data = await galleryStore.listPublic();
-      this.setData({
-        images: (data.images || [])
-          .filter((item) => item.type === galleryStore.IMAGE_TYPES.CASE)
-          .map(imageForView),
-        isLoading: false
-      });
+      const data = await galleryStore.listCases();
+      this.applyCaseData(data);
     } catch (error) {
       console.error('load case gallery failed:', error);
+      if (hasCache) {
+        this.setData({
+          isLoading: false,
+          loadError: ''
+        });
+        return;
+      }
       this.setData({
         isLoading: false,
         loadError: '图片加载失败，下拉重试'
@@ -62,29 +99,50 @@ Page({
     }
   },
 
-  previewImage(event) {
-    const current = event.currentTarget.dataset.url;
-    wx.previewImage({
-      current,
-      urls: this.data.images.map((item) => item.imageSrc || item.url || item.fileID).filter(Boolean)
+  openCaseDetail(event) {
+    const caseId = event.currentTarget.dataset.id;
+    if (!caseId) {
+      return;
+    }
+    wx.navigateTo({
+      url: '/pages/case-detail/index?id=' + caseId
+    });
+  },
+
+  switchCategory(event) {
+    this.setData({
+      activeCategoryId: event.currentTarget.dataset.id
+    });
+    this.applyFilter();
+  },
+
+  applyFilter() {
+    const activeCategoryId = this.data.activeCategoryId;
+    const filteredCases = activeCategoryId === galleryStore.ALL_CATEGORY.id
+      ? this.data.cases
+      : this.data.cases.filter((item) => (item.categoryIds || []).includes(activeCategoryId));
+
+    this.setData({
+      filteredCases
     });
   },
 
   handleImageError(event) {
-    const imageId = event.currentTarget.dataset.id;
-    const images = this.data.images.slice();
-    const index = images.findIndex((item) => item.id === imageId);
-    const target = images[index];
+    const caseId = event.currentTarget.dataset.id;
+    const cases = this.data.cases.slice();
+    const index = cases.findIndex((item) => item.id === caseId);
+    const target = cases[index];
     if (!target || !target.fallbackSrc || target.imageSrc === target.fallbackSrc) {
       return;
     }
 
-    images[index] = {
+    cases[index] = {
       ...target,
       imageSrc: target.fallbackSrc
     };
     this.setData({
-      images
+      cases
     });
+    this.applyFilter();
   }
 });

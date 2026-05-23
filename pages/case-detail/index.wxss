@@ -1,0 +1,45 @@
+.detail-page {
+  padding-bottom: calc(260rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(260rpx + env(safe-area-inset-bottom));
+}
+
+.detail-head {
+  padding: 34rpx;
+  background:
+    radial-gradient(circle at 84% 8%, rgba(217, 120, 177, 0.12), transparent 34%),
+    radial-gradient(circle at 12% 92%, rgba(215, 243, 232, 0.5), transparent 36%),
+    linear-gradient(150deg, #f7f5ff 0%, #fdfcff 58%, #eef3ff 100%);
+}
+
+.page-title {
+  color: #24234a;
+  font-size: 48rpx;
+  line-height: 1.1;
+  font-weight: 900;
+}
+
+.page-count {
+  margin-top: 12rpx;
+  color: #70749a;
+  font-size: 25rpx;
+  line-height: 1.4;
+}
+
+.detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 28rpx;
+  margin-top: 28rpx;
+}
+
+.detail-card {
+  overflow: hidden;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.detail-image {
+  width: 100%;
+  display: block;
+  background: #f3f2fb;
+}

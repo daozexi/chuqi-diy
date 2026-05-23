@@ -4,9 +4,10 @@
 
 ## 页面
 
-- 手机壳：展示所有手机壳图片，不分类。
+- 手机壳：展示全部手机壳款式，并支持按管理员维护的手机壳分类筛选。
+- 手机壳详情：手机壳首页只展示封面图，点击后下滑查看该款式的全部详情图。
 - 贴纸：展示全部贴纸，并支持按管理员维护的贴纸分类筛选。
-- 管理：仅管理员账号会在底部导航中看到，可批量上传图片、维护贴纸分类、删除图片。
+- 管理：仅管理员账号会在底部导航中看到，可批量上传图片、维护手机壳封面和详情图、维护手机壳/贴纸分类、删除图片。
 
 ## 云资源
 
@@ -19,7 +20,9 @@ cloud1-d8gtmb04v46335d17
 云数据库集合：
 
 - `app_config`：全局配置和管理员白名单。
-- `gallery_images`：手机壳和贴纸图片记录。
+- `case_items`：手机壳款式，包含封面图和详情图。
+- `case_categories`：手机壳分类。
+- `gallery_images`：贴纸图片记录。
 - `sticker_categories`：贴纸分类。
 
 管理员配置文档建议固定为 `app_config/default`：
@@ -40,13 +43,43 @@ cloud1-d8gtmb04v46335d17
 
 ## 数据字段
 
-`gallery_images`
+`case_items`
+
+```js
+{
+  id: 'case-...',
+  categoryId: '', // 兼容旧字段：第一个手机壳分类 id
+  categoryIds: [], // 手机壳分类 id 数组，未分类为空数组
+  coverImageId: 'case-img-...',
+  coverFileID: 'cloud://...',
+  coverUrl: 'cloud://...',
+  images: [
+    {
+      id: 'case-img-...',
+      fileID: 'cloud://...',
+      url: 'cloud://...',
+      width: 0,
+      height: 0,
+      size: 0,
+      sort: 1,
+      createdAt: 0
+    }
+  ],
+  imageCount: 1,
+  sort: 0,
+  createdAt: 0,
+  updatedAt: 0
+}
+```
+
+`gallery_images` 目前只用于贴纸图片。
 
 ```js
 {
   id: 'img-...',
-  type: 'case', // case 手机壳；sticker 贴纸
-  categoryId: '', // 贴纸分类 id，手机壳为空
+  type: 'sticker',
+  categoryId: '', // 兼容旧字段：第一个贴纸分类 id
+  categoryIds: [], // 贴纸分类 id 数组，未分类为空数组
   fileID: 'cloud://...',
   url: 'cloud://...',
   width: 0,
@@ -58,7 +91,7 @@ cloud1-d8gtmb04v46335d17
 }
 ```
 
-`sticker_categories`
+`case_categories` / `sticker_categories`
 
 ```js
 {
