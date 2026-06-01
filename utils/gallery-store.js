@@ -78,34 +78,68 @@ function uploadCloudFile(cloudPath, filePath) {
   });
 }
 
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function uploadCloudFileWithRetry(cloudPath, filePath) {
+  try {
+    return await uploadCloudFile(cloudPath, filePath);
+  } catch (error) {
+    await wait(300);
+    return uploadCloudFile(cloudPath, filePath);
+  }
+}
+
 function getFileExtension(filePath) {
   const match = String(filePath || '').match(/\.([a-zA-Z0-9]+)(?:\?|$)/);
   return match ? match[1].toLowerCase() : 'jpg';
 }
 
+async function runWithConcurrency(items, limit, worker) {
+  const results = [];
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(Number(limit) || 1, 1), items.length);
+
+  async function runNext() {
+    const index = cursor;
+    cursor += 1;
+    if (index >= items.length) {
+      return;
+    }
+    results[index] = await worker(items[index], index);
+    await runNext();
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, runNext));
+  return results;
+}
+
 async function uploadFiles(options) {
   const folder = options.folder || 'images';
   const prefix = options.prefix || 'img';
+  const concurrency = options.concurrency || 3;
   const files = await chooseImages(options.count || 9);
-  const uploaded = [];
+  if (!files.length) {
+    return [];
+  }
 
-  for (let index = 0; index < files.length; index += 1) {
-    const file = files[index];
+  const uploaded = await runWithConcurrency(files, concurrency, async (file) => {
     const extension = getFileExtension(file.tempFilePath);
     const cloudPath = [
       'rr-diy',
       folder,
       makeId(prefix) + '.' + extension
     ].join('/');
-    const uploadResult = await uploadCloudFile(cloudPath, file.tempFilePath);
-    uploaded.push({
+    const uploadResult = await uploadCloudFileWithRetry(cloudPath, file.tempFilePath);
+    return {
       id: makeId(prefix + '-img'),
       fileID: uploadResult.fileID,
       width: file.width || 0,
       height: file.height || 0,
       size: file.size || 0
-    });
-  }
+    };
+  });
 
   return uploaded;
 }
@@ -152,7 +186,8 @@ async function uploadStickerImages(options) {
   const uploaded = await uploadFiles({
     folder: 'stickers',
     prefix: 'sticker',
-    count: options.count || 9
+    count: options.count || 9,
+    concurrency: options.concurrency || 5
   });
 
   if (!uploaded.length) {
@@ -178,7 +213,8 @@ async function uploadCaseItem(options) {
   const uploaded = await uploadFiles({
     folder: 'cases',
     prefix: 'case',
-    count: options.count || 9
+    count: options.count || 9,
+    concurrency: options.concurrency || 3
   });
 
   if (!uploaded.length) {
@@ -197,7 +233,8 @@ async function appendCaseImages(caseId, options) {
   const uploaded = await uploadFiles({
     folder: 'cases',
     prefix: 'case',
-    count: (options && options.count) || 9
+    count: (options && options.count) || 9,
+    concurrency: (options && options.concurrency) || 3
   });
 
   if (!uploaded.length) {

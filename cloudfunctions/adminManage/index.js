@@ -341,6 +341,33 @@ async function findCaseDoc(caseId) {
   return findDocByBusinessId(COLLECTIONS.caseItems, cleanString(caseId));
 }
 
+async function runWithConcurrency(items, limit, worker) {
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(Number(limit) || 1, 1), items.length);
+
+  async function runNext() {
+    const index = cursor;
+    cursor += 1;
+    if (index >= items.length) {
+      return;
+    }
+    await worker(items[index], index);
+    await runNext();
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, runNext));
+}
+
+async function addDocuments(collectionName, docs, concurrency) {
+  if (!docs.length) {
+    return;
+  }
+
+  await runWithConcurrency(docs, concurrency || 10, (item) => db.collection(collectionName).add({
+    data: item
+  }));
+}
+
 async function saveCategory(data, collectionName) {
   const targetCollection = collectionName || COLLECTIONS.stickerCategories;
   await ensureCollection(targetCollection);
@@ -461,19 +488,16 @@ async function deleteCaseCategory(categoryId) {
 async function createStickerImages(data) {
   await ensureCollection(COLLECTIONS.galleryImages);
   const images = Array.isArray(data && data.images) ? data.images : [];
-  for (let index = 0; index < images.length; index += 1) {
-    const image = normalizeGalleryImage({
-      ...images[index],
+  const baseSort = now();
+  const normalizedImages = images
+    .map((item, index) => normalizeGalleryImage({
+      ...item,
       type: 'sticker',
-      sort: now() + index
-    });
-    if (!image.fileID) {
-      continue;
-    }
-    await db.collection(COLLECTIONS.galleryImages).add({
-      data: image
-    });
-  }
+      sort: baseSort + index
+    }))
+    .filter((image) => image.fileID);
+
+  await addDocuments(COLLECTIONS.galleryImages, normalizedImages, 10);
 
   return {
     success: true
