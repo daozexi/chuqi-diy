@@ -1,4 +1,5 @@
 const galleryStore = require('../../utils/gallery-store');
+const PAGE_SIZE = 20;
 
 function caseForView(item) {
   const categoryIds = Array.isArray(item.categoryIds)
@@ -14,20 +15,26 @@ function caseForView(item) {
 }
 
 Page({
+  allCases: [],
+  filteredAllCases: [],
+
   data: {
     categories: [galleryStore.ALL_CATEGORY],
-    cases: [],
     filteredCases: [],
+    totalCount: 0,
     activeCategoryId: galleryStore.ALL_CATEGORY.id,
     isLoading: true,
     loadError: ''
   },
 
-  onShow() {
-    this.syncTabBar();
+  onLoad() {
     this.loadData({
       preferCache: true
     });
+  },
+
+  onShow() {
+    this.syncTabBar();
   },
 
   async onPullDownRefresh() {
@@ -44,6 +51,10 @@ Page({
     };
   },
 
+  onReachBottom() {
+    this.appendNextCases();
+  },
+
   syncTabBar() {
     const tabBar = this.getTabBar && this.getTabBar();
     if (tabBar && typeof tabBar.setSelected === 'function') {
@@ -57,9 +68,9 @@ Page({
     const activeCategoryId = categories.some((item) => item.id === this.data.activeCategoryId)
       ? this.data.activeCategoryId
       : galleryStore.ALL_CATEGORY.id;
+    this.allCases = cases;
     this.setData({
       categories,
-      cases,
       activeCategoryId,
       isLoading: false,
       loadError: ''
@@ -73,6 +84,9 @@ Page({
     const hasCache = !!(cached && cached.data);
     if (hasCache) {
       this.applyCaseData(cached.data);
+      if (!cached.expired) {
+        return;
+      }
     } else {
       this.setData({
         isLoading: true,
@@ -119,17 +133,32 @@ Page({
   applyFilter() {
     const activeCategoryId = this.data.activeCategoryId;
     const filteredCases = activeCategoryId === galleryStore.ALL_CATEGORY.id
-      ? this.data.cases
-      : this.data.cases.filter((item) => (item.categoryIds || []).includes(activeCategoryId));
+      ? this.allCases
+      : this.allCases.filter((item) => (item.categoryIds || []).includes(activeCategoryId));
 
+    this.filteredAllCases = filteredCases;
     this.setData({
-      filteredCases
+      filteredCases: filteredCases.slice(0, PAGE_SIZE),
+      totalCount: filteredCases.length
+    });
+  },
+
+  appendNextCases() {
+    if (!this.filteredAllCases.length || this.data.filteredCases.length >= this.filteredAllCases.length) {
+      return;
+    }
+    const nextCases = this.filteredAllCases.slice(
+      this.data.filteredCases.length,
+      this.data.filteredCases.length + PAGE_SIZE
+    );
+    this.setData({
+      filteredCases: this.data.filteredCases.concat(nextCases)
     });
   },
 
   handleImageError(event) {
     const caseId = event.currentTarget.dataset.id;
-    const cases = this.data.cases.slice();
+    const cases = this.allCases.slice();
     const index = cases.findIndex((item) => item.id === caseId);
     const target = cases[index];
     if (!target || !target.fallbackSrc || target.imageSrc === target.fallbackSrc) {
@@ -140,9 +169,7 @@ Page({
       ...target,
       imageSrc: target.fallbackSrc
     };
-    this.setData({
-      cases
-    });
+    this.allCases = cases;
     this.applyFilter();
   }
 });

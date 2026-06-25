@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rr_diy_gallery_cache_';
-const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+const CACHE_MAX_AGE = 10 * 60 * 1000;
 
 const KEYS = {
   CASES: 'cases',

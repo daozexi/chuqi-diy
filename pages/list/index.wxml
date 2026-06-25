@@ -1,7 +1,7 @@
 <view class="page-shell gallery-page">
   <view class="gallery-head card">
     <view class="page-title">贴纸</view>
-    <view class="page-count">{{filteredImages.length}} 张图片</view>
+    <view class="page-count">{{totalCount}} 张图片</view>
   </view>
 
   <scroll-view class="category-scroll" scroll-x enable-flex>
@@ -21,20 +21,23 @@
   <view wx:if="{{isLoading}}" class="empty-box card">图片加载中...</view>
   <view wx:elif="{{loadError}}" class="empty-box card">{{loadError}}</view>
 
-  <view wx:elif="{{filteredImages.length}}" class="image-list">
-    <view class="image-card card" wx:for="{{filteredImages}}" wx:key="id">
-      <image
-        class="gallery-image"
-        src="{{item.imageSrc}}"
-        mode="widthFix"
-        lazy-load="{{true}}"
-        data-id="{{item.id}}"
-        data-url="{{item.imageSrc}}"
-        bindtap="previewImage"
-        binderror="handleImageError"
-      />
+  <block wx:elif="{{filteredImages.length}}">
+    <view class="image-list">
+      <view class="image-card card" wx:for="{{filteredImages}}" wx:key="id">
+        <image
+          class="gallery-image"
+          src="{{item.imageSrc}}"
+          mode="aspectFit"
+          lazy-load="{{true}}"
+          data-id="{{item.id}}"
+          data-url="{{item.imageSrc}}"
+          bindtap="previewImage"
+          binderror="handleImageError"
+        />
+      </view>
     </view>
-  </view>
+    <view wx:if="{{isLoadingMore}}" class="load-more-text">加载中...</view>
+  </block>
 
   <view wx:else class="empty-box card">当前分类暂无贴纸图片</view>
 </view>

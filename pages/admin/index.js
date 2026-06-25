@@ -11,6 +11,27 @@ function makeLocalId(prefix) {
   return prefix + '-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
 }
 
+function orderCategoryIds(categoryIds, categories) {
+  const selectedMap = {};
+  (Array.isArray(categoryIds) ? categoryIds : []).forEach((categoryId) => {
+    selectedMap[categoryId] = true;
+  });
+  return categories
+    .filter((category) => selectedMap[category.id])
+    .map((category) => category.id);
+}
+
+function categoryNameByOrder(categoryIds, categories, fallbackName) {
+  const categoryMap = {};
+  categories.forEach((category) => {
+    categoryMap[category.id] = category.name;
+  });
+  const categoryNames = orderCategoryIds(categoryIds, categories)
+    .map((categoryId) => categoryMap[categoryId])
+    .filter(Boolean);
+  return categoryNames.length ? categoryNames.join('、') : fallbackName;
+}
+
 const UNCATEGORIZED_STICKER_OPTION = {
   id: '',
   name: '全部（不归类）'
@@ -66,6 +87,7 @@ Page({
     selectedCaseCategoryName: UNCATEGORIZED_STICKER_OPTION.name,
     selectedStickerCategoryIds: [],
     selectedStickerCategoryName: UNCATEGORIZED_STICKER_OPTION.name,
+    isSortingCategory: false,
     isUploading: false
   },
 
@@ -136,13 +158,11 @@ Page({
       categories.forEach((item) => {
         categoryMap[item.id] = item.name;
       });
-      const selectedCaseCategoryIds = (this.data.selectedCaseCategoryIds || [])
-        .filter((categoryId) => caseCategories.some((item) => item.id === categoryId));
+      const selectedCaseCategoryIds = orderCategoryIds(this.data.selectedCaseCategoryIds, caseCategories);
       const selectedCaseCategoryName = selectedCaseCategoryIds.length
         ? selectedCaseCategoryIds.map((categoryId) => caseCategoryMap[categoryId]).filter(Boolean).join('、')
         : UNCATEGORIZED_STICKER_OPTION.name;
-      const selectedStickerCategoryIds = (this.data.selectedStickerCategoryIds || [])
-        .filter((categoryId) => categories.some((item) => item.id === categoryId));
+      const selectedStickerCategoryIds = orderCategoryIds(this.data.selectedStickerCategoryIds, categories);
       const selectedStickerCategoryName = selectedStickerCategoryIds.length
         ? selectedStickerCategoryIds.map((categoryId) => categoryMap[categoryId]).filter(Boolean).join('、')
         : UNCATEGORIZED_STICKER_OPTION.name;
@@ -160,7 +180,9 @@ Page({
         stickerCategoryOptions: [UNCATEGORIZED_STICKER_OPTION].concat(categories),
         caseItems: (data.cases || []).map((item) => {
           const caseItem = caseForView(item);
-          const categoryNames = caseItem.categoryIds.map((categoryId) => caseCategoryMap[categoryId]).filter(Boolean);
+          const categoryNames = orderCategoryIds(caseItem.categoryIds, caseCategories)
+            .map((categoryId) => caseCategoryMap[categoryId])
+            .filter(Boolean);
           return {
             ...caseItem,
             categoryName: categoryNames.length ? categoryNames.join('、') : '仅全部',
@@ -174,7 +196,9 @@ Page({
           .filter((item) => item.type === galleryStore.IMAGE_TYPES.STICKER)
           .map((item) => {
             const image = imageForView(item);
-            const categoryNames = image.categoryIds.map((categoryId) => categoryMap[categoryId]).filter(Boolean);
+            const categoryNames = orderCategoryIds(image.categoryIds, categories)
+              .map((categoryId) => categoryMap[categoryId])
+              .filter(Boolean);
             return {
               ...image,
               categoryName: categoryNames.length ? categoryNames.join('、') : '仅全部',
@@ -281,6 +305,117 @@ Page({
     });
   },
 
+  applyCategoryOrder(type, categories) {
+    if (type === 'case') {
+      const selectedCaseCategoryIds = orderCategoryIds(this.data.selectedCaseCategoryIds, categories);
+      this.setData({
+        caseCategories: categories,
+        caseUploadCategoryOptions: categories.map((category) => ({
+          ...category,
+          selected: selectedCaseCategoryIds.includes(category.id)
+        })),
+        selectedCaseCategoryIds,
+        selectedCaseCategoryName: categoryNameByOrder(
+          selectedCaseCategoryIds,
+          categories,
+          UNCATEGORIZED_STICKER_OPTION.name
+        ),
+        caseItems: this.data.caseItems.map((item) => ({
+          ...item,
+          categoryName: categoryNameByOrder(item.categoryIds, categories, '仅全部'),
+          categoryOptions: categories.map((category) => ({
+            ...category,
+            selected: item.categoryIds.includes(category.id)
+          }))
+        }))
+      });
+      return;
+    }
+
+    const selectedStickerCategoryIds = orderCategoryIds(this.data.selectedStickerCategoryIds, categories);
+    this.setData({
+      categories,
+      uploadCategoryOptions: categories.map((category) => ({
+        ...category,
+        selected: selectedStickerCategoryIds.includes(category.id)
+      })),
+      stickerCategoryOptions: [UNCATEGORIZED_STICKER_OPTION].concat(categories),
+      selectedStickerCategoryIds,
+      selectedStickerCategoryName: categoryNameByOrder(
+        selectedStickerCategoryIds,
+        categories,
+        UNCATEGORIZED_STICKER_OPTION.name
+      ),
+      stickerImages: this.data.stickerImages.map((image) => ({
+        ...image,
+        categoryName: categoryNameByOrder(image.categoryIds, categories, '仅全部'),
+        categoryOptions: categories.map((category) => ({
+          ...category,
+          selected: image.categoryIds.includes(category.id)
+        }))
+      }))
+    });
+  },
+
+  caseItemForAdmin(item, categories) {
+    const categoryList = categories || this.data.caseCategories;
+    const caseItem = caseForView(item);
+    return {
+      ...caseItem,
+      categoryName: categoryNameByOrder(caseItem.categoryIds, categoryList, '仅全部'),
+      categoryOptions: categoryList.map((category) => ({
+        ...category,
+        selected: caseItem.categoryIds.includes(category.id)
+      }))
+    };
+  },
+
+  stickerImageForAdmin(item, categories) {
+    const categoryList = categories || this.data.categories;
+    const image = imageForView(item);
+    return {
+      ...image,
+      categoryName: categoryNameByOrder(image.categoryIds, categoryList, '仅全部'),
+      categoryOptions: categoryList.map((category) => ({
+        ...category,
+        selected: image.categoryIds.includes(category.id)
+      }))
+    };
+  },
+
+  prependCaseItem(item) {
+    this.setData({
+      caseItems: [this.caseItemForAdmin(item)].concat(this.data.caseItems)
+    });
+  },
+
+  replaceCaseItem(item, oldCaseId) {
+    const nextItem = this.caseItemForAdmin(item);
+    const list = this.data.caseItems.slice();
+    const index = list.findIndex((caseItem) => caseItem.id === nextItem.id || caseItem.id === oldCaseId);
+    if (index >= 0) {
+      list[index] = nextItem;
+    } else {
+      list.unshift(nextItem);
+    }
+    this.setData({
+      caseItems: list
+    });
+  },
+
+  prependStickerImages(images) {
+    const nextImages = (images || [])
+      .filter((item) => item.type === galleryStore.IMAGE_TYPES.STICKER)
+      .map((item) => this.stickerImageForAdmin(item))
+      .reverse();
+    if (!nextImages.length) {
+      return;
+    }
+    this.setData({
+      stickerImages: nextImages.concat(this.data.stickerImages)
+    });
+  },
+
   async saveCaseCategory() {
     const name = this.data.caseCategoryForm.name.trim();
     const categoryId = this.data.caseCategoryForm.id;
@@ -296,7 +431,7 @@ Page({
       await galleryStore.saveCaseCategory({
         id: categoryId || makeLocalId('case-cat'),
         name,
-        sort: categoryId ? 0 : Date.now(),
+        sort: Date.now(),
         mode: categoryId ? 'update' : 'create'
       });
       this.resetCaseCategoryForm();
@@ -328,7 +463,7 @@ Page({
       await galleryStore.saveStickerCategory({
         id: categoryId || makeLocalId('cat'),
         name,
-        sort: categoryId ? 0 : Date.now(),
+        sort: Date.now(),
         mode: categoryId ? 'update' : 'create'
       });
       this.resetCategoryForm();
@@ -341,6 +476,70 @@ Page({
       wx.showToast({
         title: error.message || '分类保存失败',
         icon: 'none'
+      });
+    }
+  },
+
+  async moveCaseCategory(event) {
+    await this.moveCategory({
+      type: 'case',
+      index: Number(event.currentTarget.dataset.index),
+      direction: event.currentTarget.dataset.direction
+    });
+  },
+
+  async moveStickerCategory(event) {
+    await this.moveCategory({
+      type: 'sticker',
+      index: Number(event.currentTarget.dataset.index),
+      direction: event.currentTarget.dataset.direction
+    });
+  },
+
+  async moveCategory(options) {
+    if (this.data.isSortingCategory) {
+      return;
+    }
+    const isCaseCategory = options.type === 'case';
+    const listKey = isCaseCategory ? 'caseCategories' : 'categories';
+    const list = this.data[listKey].slice();
+    const fromIndex = Number(options.index);
+    const offset = options.direction === 'up' ? -1 : 1;
+    const toIndex = fromIndex + offset;
+    if (fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) {
+      return;
+    }
+
+    const nextList = list.slice();
+    const current = nextList[fromIndex];
+    nextList[fromIndex] = nextList[toIndex];
+    nextList[toIndex] = current;
+
+    this.setData({
+      isSortingCategory: true
+    });
+    this.applyCategoryOrder(options.type, nextList);
+
+    try {
+      const categoryIds = nextList.map((item) => item.id);
+      if (isCaseCategory) {
+        await galleryStore.reorderCaseCategories(categoryIds);
+      } else {
+        await galleryStore.reorderStickerCategories(categoryIds);
+      }
+      wx.showToast({
+        title: '顺序已更新',
+        icon: 'none'
+      });
+    } catch (error) {
+      await this.loadAdminData();
+      wx.showToast({
+        title: error.message || '顺序更新失败',
+        icon: 'none'
+      });
+    } finally {
+      this.setData({
+        isSortingCategory: false
       });
     }
   },
@@ -399,6 +598,7 @@ Page({
     } else {
       selectedCaseCategoryIds.push(categoryId);
     }
+    selectedCaseCategoryIds = orderCategoryIds(selectedCaseCategoryIds, this.data.caseCategories);
     const categoryMap = {};
     this.data.caseCategories.forEach((item) => {
       categoryMap[item.id] = item.name;
@@ -425,6 +625,7 @@ Page({
     } else {
       selectedStickerCategoryIds.push(categoryId);
     }
+    selectedStickerCategoryIds = orderCategoryIds(selectedStickerCategoryIds, this.data.categories);
     const categoryMap = {};
     this.data.categories.forEach((item) => {
       categoryMap[item.id] = item.name;
@@ -450,14 +651,14 @@ Page({
     });
 
     try {
-      const uploaded = await galleryStore.uploadCaseItem({
+      const caseItem = await galleryStore.uploadCaseItem({
         categoryIds: this.data.selectedCaseCategoryIds,
         count: 9
       });
-      if (!uploaded.length) {
+      if (!caseItem) {
         return;
       }
-      await this.loadAdminData();
+      this.prependCaseItem(caseItem);
       wx.showToast({
         title: '手机壳已上传',
         icon: 'none'
@@ -485,13 +686,13 @@ Page({
     });
 
     try {
-      const uploaded = await galleryStore.appendCaseImages(caseId, {
+      const caseItem = await galleryStore.appendCaseImages(caseId, {
         count: 9
       });
-      if (!uploaded.length) {
+      if (!caseItem) {
         return;
       }
-      await this.loadAdminData();
+      this.replaceCaseItem(caseItem, caseId);
       wx.showToast({
         title: '详情图已添加',
         icon: 'none'
@@ -626,14 +827,14 @@ Page({
     });
 
     try {
-      const uploaded = await galleryStore.uploadStickerImages({
+      const uploadedImages = await galleryStore.uploadStickerImages({
         categoryIds: this.data.selectedStickerCategoryIds,
         count: 9
       });
-      if (!uploaded.length) {
+      if (!uploadedImages.length) {
         return;
       }
-      await this.loadAdminData();
+      this.prependStickerImages(uploadedImages);
       wx.showToast({
         title: '贴纸已上传',
         icon: 'none'

@@ -331,7 +331,7 @@
 
 .category-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 20rpx;
   padding: 22rpx 0;
@@ -345,6 +345,7 @@
 .category-name {
   min-width: 0;
   flex: 1;
+  padding-top: 8rpx;
   color: #24234a;
   font-size: 30rpx;
   font-weight: 900;
@@ -352,7 +353,10 @@
 
 .category-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 12rpx;
+  max-width: 440rpx;
   flex-shrink: 0;
 }
 
@@ -372,6 +376,15 @@
 .small-action.danger {
   background: #fff0f7;
   color: #cc6a9f;
+}
+
+.sort-action {
+  background: #f2f6ff;
+  color: #6d7fc0;
+}
+
+.small-action.disabled {
+  opacity: 0.38;
 }
 
 .empty-mini {

@@ -1,7 +1,7 @@
 <view class="page-shell gallery-page">
   <view class="gallery-head card">
     <view class="page-title">手机壳</view>
-    <view class="page-count">{{filteredCases.length}} 款</view>
+    <view class="page-count">{{totalCount}} 款</view>
   </view>
 
   <scroll-view class="category-scroll" scroll-x enable-flex wx:if="{{categories.length}}">

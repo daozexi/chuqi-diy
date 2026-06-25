@@ -138,6 +138,10 @@ function normalizeCategory(category) {
   };
 }
 
+function makeCategorySort(index) {
+  return (index + 1) * 1000;
+}
+
 async function ensureCollection(collectionName) {
   if (typeof db.createCollection !== 'function') {
     return;
@@ -263,6 +267,54 @@ function withoutDetailImages(caseItem) {
   };
 }
 
+async function queryStickerPage(categoryId, offset, pageSize) {
+  await ensureCollection(COLLECTIONS.galleryImages);
+  const normalizedOffset = Math.max(Number(offset) || 0, 0);
+  const normalizedPageSize = Math.min(Math.max(Number(pageSize) || 24, 1), 50);
+  const id = cleanString(categoryId);
+
+  if (id) {
+    const images = await fetchAll(COLLECTIONS.galleryImages, 'sort', 'desc');
+    const stickers = images
+      .map(normalizeGalleryImage)
+      .filter((item) => item.type === 'sticker')
+      .filter((item) => cleanCategoryIds(item).includes(id));
+    return {
+      images: stickers.slice(normalizedOffset, normalizedOffset + normalizedPageSize),
+      total: stickers.length
+    };
+  }
+
+  const where = {
+    type: 'sticker'
+  };
+  try {
+    const [res, countRes] = await Promise.all([
+      db.collection(COLLECTIONS.galleryImages)
+        .where(where)
+        .orderBy('sort', 'desc')
+        .skip(normalizedOffset)
+        .limit(normalizedPageSize)
+        .get(),
+      db.collection(COLLECTIONS.galleryImages).where(where).count()
+    ]);
+
+    return {
+      images: (res.data || []).map(normalizeGalleryImage).filter((item) => item.type === 'sticker'),
+      total: Number(countRes.total) || 0
+    };
+  } catch (error) {
+    const images = await fetchAll(COLLECTIONS.galleryImages, 'sort', 'desc');
+    const stickers = images
+      .map(normalizeGalleryImage)
+      .filter((item) => item.type === 'sticker');
+    return {
+      images: stickers.slice(normalizedOffset, normalizedOffset + normalizedPageSize),
+      total: stickers.length
+    };
+  }
+}
+
 async function listCases() {
   const [caseCategories, cases, images] = await Promise.all([
     fetchAll(COLLECTIONS.caseCategories, 'sort', 'asc'),
@@ -274,17 +326,11 @@ async function listCases() {
     .filter((item) => item.type === 'case' && item.fileID)
     .map(legacyCaseFromGalleryImage);
   const normalizedCases = cases.map(normalizeCaseItem).concat(legacyCases);
-  const coverFileIDs = normalizedCases.map((item) => item.coverFileID).filter(Boolean);
-  const urlMap = await getTempUrlMap(coverFileIDs);
 
   return {
     success: true,
     categories: caseCategories.map(normalizeCategory),
-    cases: normalizedCases.map((item) => ({
-      ...withoutDetailImages(item),
-      coverUrl: urlMap[item.coverFileID] || item.coverFileID || item.coverUrl,
-      displayUrl: urlMap[item.coverFileID] || item.coverFileID || item.coverUrl
-    }))
+    cases: normalizedCases.map(withoutDetailImages)
   };
 }
 
@@ -300,7 +346,25 @@ async function listStickers() {
   return {
     success: true,
     categories: categories.map(normalizeCategory),
-    images: await withStickerUrls(stickers)
+    images: stickers
+  };
+}
+
+async function listStickersPage(data) {
+  const categoryId = cleanString(data && data.categoryId);
+  const offset = Math.max(Number(data && data.offset) || 0, 0);
+  const pageSize = Math.min(Math.max(Number(data && data.pageSize) || 24, 1), 50);
+  const [categories, page] = await Promise.all([
+    fetchAll(COLLECTIONS.stickerCategories, 'sort', 'asc'),
+    queryStickerPage(categoryId === 'all' ? '' : categoryId, offset, pageSize)
+  ]);
+
+  return {
+    success: true,
+    categories: categories.map(normalizeCategory),
+    images: page.images,
+    total: page.total,
+    hasMore: offset + page.images.length < page.total
   };
 }
 
@@ -324,8 +388,8 @@ async function listData() {
     success: true,
     caseCategories: caseCategories.map(normalizeCategory),
     categories: categories.map(normalizeCategory),
-    images: await withStickerUrls(stickers),
-    cases: await withCaseUrls(cases.map(normalizeCaseItem).concat(legacyCases))
+    images: stickers,
+    cases: cases.map(normalizeCaseItem).concat(legacyCases)
   };
 }
 
@@ -382,9 +446,11 @@ async function saveCategory(data, collectionName) {
 
   const existing = await findDocByBusinessId(targetCollection, category.id);
   if (!isCreateMode && existing && existing._id) {
+    const existingSort = Number(existing.sort);
     await db.collection(targetCollection).doc(existing._id).set({
       data: {
         ...category,
+        sort: Number.isFinite(existingSort) ? existingSort : category.sort,
         createdAt: existing.createdAt || category.createdAt
       }
     });
@@ -405,12 +471,67 @@ async function saveCategory(data, collectionName) {
   };
 }
 
+async function reorderCategories(data, collectionName) {
+  const categoryIds = cleanStringList(data && data.categoryIds);
+  if (!categoryIds.length) {
+    return {
+      success: false,
+      message: '请先选择要排序的分类'
+    };
+  }
+
+  const categories = await fetchAll(collectionName, 'sort', 'asc');
+  const categoryMap = {};
+  categories.forEach((item) => {
+    if (item && item.id) {
+      categoryMap[item.id] = item;
+    }
+  });
+
+  const orderedIds = categoryIds.filter((id) => categoryMap[id]);
+  const missingIds = categories
+    .map((item) => item.id)
+    .filter((id) => !orderedIds.includes(id));
+  const nextIds = orderedIds.concat(missingIds);
+
+  const updates = nextIds
+    .map((id, index) => ({
+      category: categoryMap[id],
+      sort: makeCategorySort(index)
+    }))
+    .filter((item) => {
+      const currentSort = Number(item.category && item.category.sort);
+      return item.category && item.category._id && currentSort !== item.sort;
+    });
+
+  await runWithConcurrency(updates, 10, (item) => (
+    db.collection(collectionName).doc(item.category._id).update({
+      data: {
+        sort: item.sort,
+        updatedAt: now()
+      }
+    })
+  ));
+
+  return {
+    success: true
+  };
+}
+
 function saveStickerCategory(data) {
   return saveCategory(data, COLLECTIONS.stickerCategories);
 }
 
 function saveCaseCategory(data) {
   return saveCategory(data, COLLECTIONS.caseCategories);
+}
+
+function reorderStickerCategories(data) {
+  return reorderCategories(data, COLLECTIONS.stickerCategories);
+}
+
+function reorderCaseCategories(data) {
+  return reorderCategories(data, COLLECTIONS.caseCategories);
 }
 
 async function deleteCategory(categoryId) {
@@ -500,7 +621,8 @@ async function createStickerImages(data) {
   await addDocuments(COLLECTIONS.galleryImages, normalizedImages, 10);
 
   return {
-    success: true
+    success: true,
+    images: normalizedImages
   };
 }
 
@@ -706,7 +828,9 @@ async function appendCaseImages(data) {
   }
 
   return {
-    success: true
+    success: true,
+    caseItem: next,
+    images: newImages
   };
 }
 
@@ -844,11 +968,11 @@ async function getCaseDetail(caseId) {
     }
   }
 
-  const caseWithUrls = caseItem ? (await withCaseUrls([caseItem]))[0] : null;
+  const normalizedCaseItem = caseItem ? normalizeCaseItem(caseItem) : null;
   return {
-    success: !!caseWithUrls,
-    caseItem: caseWithUrls,
-    message: caseWithUrls ? '' : '未找到手机壳'
+    success: !!normalizedCaseItem,
+    caseItem: normalizedCaseItem,
+    message: normalizedCaseItem ? '' : '未找到手机壳'
   };
 }
 
@@ -867,6 +991,9 @@ exports.main = async (event) => {
     }
     if (action === 'listStickers') {
       return listStickers();
+    }
+    if (action === 'listStickersPage') {
+      return listStickersPage(data);
     }
     if (action === 'getCaseDetail') {
       return getCaseDetail(data && data.caseId);
@@ -892,6 +1019,10 @@ exports.main = async (event) => {
         return saveStickerCategory(data);
       case 'saveCaseCategory':
         return saveCaseCategory(data);
+      case 'reorderStickerCategories':
+        return reorderStickerCategories(data);
+      case 'reorderCaseCategories':
+        return reorderCaseCategories(data);
       case 'deleteStickerCategory':
         return deleteCategory(data && data.categoryId);
       case 'deleteCaseCategory':

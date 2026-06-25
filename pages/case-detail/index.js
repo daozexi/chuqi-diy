@@ -64,6 +64,9 @@ Page({
     const hasCache = !!(cached && cached.data);
     if (hasCache) {
       this.applyCaseDetailData(cached.data);
+      if (!cached.expired) {
+        return;
+      }
     } else {
       this.setData({
         isLoading: true,

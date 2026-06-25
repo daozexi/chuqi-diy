@@ -135,6 +135,18 @@
         <view class="category-row" wx:for="{{caseCategories}}" wx:key="id">
           <view class="category-name">{{item.name}}</view>
           <view class="category-actions">
+            <view
+              class="small-action sort-action {{index === 0 || isSortingCategory ? 'disabled' : ''}}"
+              data-index="{{index}}"
+              data-direction="up"
+              bindtap="moveCaseCategory"
+            >上移</view>
+            <view
+              class="small-action sort-action {{index === caseCategories.length - 1 || isSortingCategory ? 'disabled' : ''}}"
+              data-index="{{index}}"
+              data-direction="down"
+              bindtap="moveCaseCategory"
+            >下移</view>
             <view class="small-action" data-id="{{item.id}}" bindtap="editCaseCategory">编辑</view>
             <view class="small-action danger" data-id="{{item.id}}" bindtap="deleteCaseCategory">删除</view>
           </view>
@@ -218,6 +230,18 @@
         <view class="category-row" wx:for="{{categories}}" wx:key="id">
           <view class="category-name">{{item.name}}</view>
           <view class="category-actions">
+            <view
+              class="small-action sort-action {{index === 0 || isSortingCategory ? 'disabled' : ''}}"
+              data-index="{{index}}"
+              data-direction="up"
+              bindtap="moveStickerCategory"
+            >上移</view>
+            <view
+              class="small-action sort-action {{index === categories.length - 1 || isSortingCategory ? 'disabled' : ''}}"
+              data-index="{{index}}"
+              data-direction="down"
+              bindtap="moveStickerCategory"
+            >下移</view>
             <view class="small-action" data-id="{{item.id}}" bindtap="editCategory">编辑</view>
             <view class="small-action danger" data-id="{{item.id}}" bindtap="deleteCategory">删除</view>
           </view>

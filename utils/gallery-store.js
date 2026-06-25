@@ -11,7 +11,9 @@ const ALL_CATEGORY = {
   name: '全部'
 };
 
-const RETRYABLE_READ_ACTIONS = ['listPublic', 'listCases', 'listStickers', 'getCaseDetail', 'adminList'];
+const RETRYABLE_READ_ACTIONS = ['listPublic', 'listCases', 'listStickers', 'listStickersPage', 'getCaseDetail', 'adminList'];
+const MAX_UPLOAD_CONCURRENCY = 8;
+const pendingReadCalls = {};
 
 function makeId(prefix) {
   return prefix + '-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
@@ -38,7 +40,11 @@ function callManageOnce(action, data) {
   });
 }
 
-async function callManage(action, data) {
+function pendingReadKey(action, data) {
+  return action + ':' + JSON.stringify(data || {});
+}
+
+async function callManageWithRetry(action, data) {
   try {
     return await callManageOnce(action, data);
   } catch (error) {
@@ -47,6 +53,20 @@ async function callManage(action, data) {
     }
     return callManageOnce(action, data);
   }
+}
+
+function callManage(action, data) {
+  if (!RETRYABLE_READ_ACTIONS.includes(action)) {
+    return callManageWithRetry(action, data);
+  }
+
+  const key = pendingReadKey(action, data);
+  if (!pendingReadCalls[key]) {
+    pendingReadCalls[key] = callManageWithRetry(action, data).finally(() => {
+      delete pendingReadCalls[key];
+    });
+  }
+  return pendingReadCalls[key];
 }
 
 function chooseImages(count) {
@@ -80,6 +100,11 @@ function uploadCloudFile(cloudPath, filePath) {
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function normalizeUploadConcurrency(value, fallback) {
+  const concurrency = Number(value || fallback) || fallback;
+  return Math.min(Math.max(concurrency, 1), MAX_UPLOAD_CONCURRENCY);
 }
 
 async function uploadCloudFileWithRetry(cloudPath, filePath) {
@@ -118,7 +143,7 @@ async function runWithConcurrency(items, limit, worker) {
 async function uploadFiles(options) {
   const folder = options.folder || 'images';
   const prefix = options.prefix || 'img';
-  const concurrency = options.concurrency || 3;
+  const concurrency = normalizeUploadConcurrency(options.concurrency, options.defaultConcurrency || 4);
   const files = await chooseImages(options.count || 9);
   if (!files.length) {
     return [];
@@ -160,6 +185,14 @@ async function listStickers() {
   return data;
 }
 
+async function listStickersPage(options) {
+  return callManage('listStickersPage', {
+    categoryId: (options && options.categoryId) || '',
+    offset: (options && options.offset) || 0,
+    pageSize: (options && options.pageSize) || 24
+  });
+}
+
 async function getCaseDetail(caseId) {
   const data = await callManage('getCaseDetail', {
     caseId
@@ -187,23 +220,25 @@ async function uploadStickerImages(options) {
     folder: 'stickers',
     prefix: 'sticker',
     count: options.count || 9,
-    concurrency: options.concurrency || 5
+    defaultConcurrency: 8,
+    concurrency: options.concurrency
   });
 
   if (!uploaded.length) {
     return [];
   }
 
-  await callManage('createImages', {
-    images: uploaded.map((item) => ({
-      ...item,
-      type: IMAGE_TYPES.STICKER,
-      categoryId: categoryIds[0] || '',
-      categoryIds
-    }))
+  const images = uploaded.map((item) => ({
+    ...item,
+    type: IMAGE_TYPES.STICKER,
+    categoryId: categoryIds[0] || '',
+    categoryIds
+  }));
+  const result = await callManage('createImages', {
+    images
   });
   galleryCache.clearStickers();
-  return uploaded;
+  return result.images || images;
 }
 
 async function uploadCaseItem(options) {
@@ -214,19 +249,20 @@ async function uploadCaseItem(options) {
     folder: 'cases',
     prefix: 'case',
     count: options.count || 9,
-    concurrency: options.concurrency || 3
+    defaultConcurrency: 6,
+    concurrency: options.concurrency
   });
 
   if (!uploaded.length) {
-    return [];
+    return null;
   }
 
-  await callManage('createCaseItem', {
+  const result = await callManage('createCaseItem', {
     categoryIds,
     images: uploaded
   });
   galleryCache.clearCases();
-  return uploaded;
+  return result.caseItem || null;
 }
 
 async function appendCaseImages(caseId, options) {
@@ -234,20 +270,24 @@ async function appendCaseImages(caseId, options) {
     folder: 'cases',
     prefix: 'case',
     count: (options && options.count) || 9,
-    concurrency: (options && options.concurrency) || 3
+    defaultConcurrency: 6,
+    concurrency: options && options.concurrency
   });
 
   if (!uploaded.length) {
-    return [];
+    return null;
   }
 
-  await callManage('appendCaseImages', {
+  const result = await callManage('appendCaseImages', {
     caseId,
     images: uploaded
   });
   galleryCache.clearCases();
   galleryCache.clearCaseDetail(caseId);
-  return uploaded;
+  if (result.caseItem && result.caseItem.id) {
+    galleryCache.clearCaseDetail(result.caseItem.id);
+  }
+  return result.caseItem || null;
 }
 
 function uploadImages(options) {
@@ -283,6 +323,24 @@ function deleteStickerCategory(categoryId) {
 function deleteCaseCategory(categoryId) {
   return callManage('deleteCaseCategory', {
     categoryId
+  }).then((result) => {
+    galleryCache.clearCases();
+    return result;
+  });
+}
+
+function reorderStickerCategories(categoryIds) {
+  return callManage('reorderStickerCategories', {
+    categoryIds: Array.isArray(categoryIds) ? categoryIds : []
+  }).then((result) => {
+    galleryCache.clearStickers();
+    return result;
+  });
+}
+
+function reorderCaseCategories(categoryIds) {
+  return callManage('reorderCaseCategories', {
+    categoryIds: Array.isArray(categoryIds) ? categoryIds : []
   }).then((result) => {
     galleryCache.clearCases();
     return result;
@@ -393,6 +451,7 @@ module.exports = {
   listPublic,
   listCases,
   listStickers,
+  listStickersPage,
   getCaseDetail,
   getCachedCases,
   getCachedStickers,
@@ -409,6 +468,8 @@ module.exports = {
   saveStickerCategory,
   deleteCaseCategory,
   deleteStickerCategory,
+  reorderCaseCategories,
+  reorderStickerCategories,
   deleteImage,
   updateCaseCategories,
   updateStickerCategories,
